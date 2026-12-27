@@ -8,17 +8,15 @@ let examples = [];
 const main = document.getElementById("main");
 const STAGES = ["Paste", "Promise", "Prove", "Results"];
 
-/* Animations follow the device's "reduce motion" setting until someone uses the
-   switch at the bottom of the page. Only that choice is remembered. */
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+/* Animations are on until someone turns them off with the switch at the bottom
+   of the page. Only that choice is remembered. */
 const chosen = () => { try { return localStorage.getItem("motion"); } catch { return null; } };
 const calm = { matches: false };
 function setCalm() {
-  calm.matches = chosen() ? chosen() === "off" : reduced.matches;
+  calm.matches = chosen() === "off";
   document.documentElement.classList.toggle("calm", calm.matches);
   document.getElementById("motion").textContent = calm.matches ? "Turn animations on" : "Turn animations off";
 }
-reduced.addEventListener("change", setCalm);
 document.getElementById("motion").addEventListener("click", () => {
   try { localStorage.setItem("motion", calm.matches ? "on" : "off"); } catch { /* storage is blocked */ }
   setCalm();
@@ -70,6 +68,7 @@ function show(stage, children, { move = "forward", after } = {}) {
     main.inert = false;
     page.dataset.move = move;
     page.toggleAttribute("data-morph", Boolean(hadSheet && main.querySelector(".sheet")));
+    page.toggleAttribute("data-intro", stage === null);
     const stages = document.getElementById("stages");
     stages.hidden = stage === null;
     stages.replaceChildren(...STAGES.map((name, i) =>
@@ -134,6 +133,13 @@ const SAMPLE = [
 const sketch = (...parts) => svg("svg", { viewBox: "0 0 120 72", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
   ...parts.map(([d, kind = ""]) => svg("path", { d, class: kind, pathLength: 1 })));
 
+/* The big logo. Leaving this screen, it shrinks into the corner of the page. */
+const logo = () => el("h1", { class: "logo" },
+  svg("svg", { viewBox: "0 0 32 32", fill: "none", stroke: "currentColor", "stroke-width": 5, "stroke-linecap": "round", "aria-hidden": "true" },
+    ...["M18.5 4.7a11.5 11.5 0 0 1 8.8 8.8", "M27.3 18.5a11.5 11.5 0 0 1-8.8 8.8", "M13.5 27.3a11.5 11.5 0 0 1-8.8-8.8", "M4.7 13.5a11.5 11.5 0 0 1 8.8-8.8"]
+      .map((d, i) => delay(svg("path", { d, pathLength: 1, class: i === 3 ? "brand-gap" : "" }), .15 + i * .16))),
+  "Cognition");
+
 function introScreen(move) {
   state = {};
   const start = (kind = "go") => button(kind, "Start", () => visit("check"));
@@ -157,19 +163,20 @@ function introScreen(move) {
   ];
   show(null, [
     el("section", { class: "hero" },
-      el("h1", { class: "in" }, "Know it, or just followed it?"),
-      delay(el("p", { class: "in" }, "Paste a finished math homework chat and find out which steps you can do on your own."), .07),
+      logo(),
+      delay(el("p", { class: "tagline in" }, "Know it, or just followed it?"), .12),
+      delay(el("p", { class: "in" }, "Paste a finished math homework chat and find out which steps you can do on your own."), .2),
       delay(el("div", { class: "row in" }, start(), button("quiet", "See an example", () => {
         if (examples[0]) draft = examples[0].chat;
         visit("check");
-      })), .14)),
-    delay(el("div", { class: "in" }, demo), .22),
+      })), .28)),
+    delay(el("div", { class: "in" }, demo), .36),
     el("section", { class: "part" }, el("h2", {}, "How it works"),
       el("ol", { class: "how" }, how.map(([drawing, title, text]) =>
         el("li", { class: "rise" }, drawing, el("h3", {}, title), el("p", { class: "soft" }, text))))),
     el("section", { class: "part" }, el("h2", {}, "What happens to your chat"),
       el("dl", { class: "facts" }, facts.map(([title, text]) =>
-        el("div", { class: "rise" }, el("dt", {}, title), el("dd", { class: "soft" }, text))))),
+        el("div", { class: "rise" }, el("dt", {}, icon(TICK), title), el("dd", { class: "soft" }, text))))),
     el("section", { class: "part closing rise" }, el("h2", {}, "Try it on last night's homework"), start()),
   ], {
     move,
@@ -258,12 +265,13 @@ async function read(chat) {
 /* ------------------------------------------------------------- 2. promise */
 
 function promiseScreen() {
-  const next = button("go", "Prove it", () => startRound(), { disabled: true });
+  const next = button("go win", "Prove it", () => startRound(), { disabled: true });
   const left = el("p", { class: "small soft" });
   const update = () => {
     const waiting = state.steps.filter((_, i) => state.promised[i] === null && !state.flagged[i]).length;
     const usable = state.flagged.some((f) => !f);
     next.disabled = waiting > 0 || !usable;
+    left.classList.toggle("ready", usable && !waiting);
     left.textContent = !usable ? "Every step is marked wrong, so there is nothing to test."
       : waiting ? `${count(waiting, "step")} left to choose` : "Ready when you are.";
   };
@@ -342,7 +350,7 @@ function proveScreen() {
     const right = got.right && !skipped;
     state.results.push({ right, value: got.value, typed: skipped ? null : answer });
     const last = state.results.length === state.steps.length;
-    const next = button("go", last ? "See my results" : "Next step", last ? revealScreen : proveScreen);
+    const next = button(right || last ? "go win" : "go", last ? "See my results" : "Next step", last ? revealScreen : proveScreen);
     const value = `${got.exact ? "" : "about "}${withUnit(got.value, step)}`;
     area.replaceChildren(el("div", { class: `verdict in${right ? "" : " miss"}` },
       el("div", {}, el("strong", {}, right ? "You did it" : "Not yet"),
@@ -455,7 +463,7 @@ function resultsScreen(redraw) {
 
   show(3, [
     el("div", { class: "stack results" },
-      el("section", { class: "card pad overview" }, ring(used),
+      el("section", { class: `card pad overview${used.length && !practice ? " won" : ""}` }, ring(used),
         delay(el("div", { class: "summary in" }, el("h2", {}, headline),
           el("p", {}, `You promised ${promised.length} and proved ${proven.length} of ${used.length}.${more}`)), .12)),
       practice && practiceCard(practice),
@@ -471,7 +479,7 @@ function resultsScreen(redraw) {
   say(`${headline}. You proved ${proven.length} of ${used.length} steps.`);
 }
 
-/* One arc per step: thick when proven, thin and clay when not yet.
+/* One arc per step: thick when proven, thin and red when not yet.
    With `wait`, the arcs stay empty until play() fills them. */
 function ring(steps, wait = false) {
   const drawing = svg("svg", { viewBox: "0 0 200 200", "aria-hidden": "true" });
