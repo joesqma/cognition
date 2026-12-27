@@ -1,0 +1,10 @@
+.venv/
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+.DS_Store
+.vercel/
+node_modules/
+eval/sat.json
+eval/results/

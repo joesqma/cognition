@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cognition: know it, or just followed it?</title>
+  <meta name="description" content="Paste a finished math homework chat and find out which steps you can do on your own.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/mask.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <button class="brand" id="home" type="button" aria-label="Cognition, home">
+      <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+        <g fill="none" stroke-width="5" stroke-linecap="round">
+          <path stroke="currentColor" d="M18.5 4.7a11.5 11.5 0 0 1 8.8 8.8M27.3 18.5a11.5 11.5 0 0 1-8.8 8.8M13.5 27.3a11.5 11.5 0 0 1-8.8-8.8"/>
+          <path class="brand-gap" d="M4.7 13.5a11.5 11.5 0 0 1 8.8-8.8"/>
+        </g>
+      </svg>
+      Cognition
+    </button>
+    <ol class="stages" id="stages" hidden aria-label="Progress"></ol>
+  </header>
+  <main id="main"></main>
+  <p class="sr" id="live" role="status" aria-live="polite"></p>
+  <footer>
+    <p>Your chat goes through our web host to Anthropic, whose SI reads it. Cognition itself saves nothing. For ages 13 and up.</p>
+    <button class="link" id="motion" type="button">Turn animations off</button>
+  </footer>
+  <noscript>Cognition needs JavaScript to run.</noscript>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[
+ {
+  "name": "Discount and tax",
+  "chat": "Me: Solve this: an $80 jacket is 25% off, then 6% tax is added. What is the final price?\nSI: The discount is $20, so the sale price is $60. Tax is $3.60. The final price is $63.60."
+ },
+ {
+  "name": "Linear equation",
+  "chat": "Me: Can I get a hint for 3x + 7 = 31? Don't tell me the answer.\nSI: What could you do to both sides to remove the 7?\nMe: subtract 7, so 3x = 24\nSI: Yes. What's next?\nMe: idk how to get x alone\nSI: Divide both sides by 3. That gives x = 8."
+ },
+ {
+  "name": "Right triangle",
+  "chat": "Me: Right triangle, legs 6 and 8, find the hypotenuse. I did 36 + 64 = 100, then 100 / 2 = 50. Is it 50?\nSI: Your squares are right, but take the square root of 100 instead of half. The hypotenuse is 10."
+ },
+ {
+  "name": "Theater tickets",
+  "chat": "Me: A theater sold 50 tickets for $340 in all. Adult tickets cost $8 and child tickets cost $5. How many adult tickets were sold? I think if they were all child tickets it would be 5 x 50 = $250\nSI: Great start. The extra money is $340 - $250 = $90. Each adult ticket adds $8 - $5 = $3 more, so there were 90 / 3 = 30 adult tickets."
+ }
+]

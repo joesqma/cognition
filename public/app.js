@@ -1,0 +1,590 @@
+"use strict";
+
+/* Everything lives in this one object and disappears when the tab closes. */
+let state = {};
+let draft = "";                 // what is in the paste box, kept while moving around
+let scene = 0;                  // goes up with every screen, so old timers know to stop
+let examples = [];
+const main = document.getElementById("main");
+const STAGES = ["Paste", "Promise", "Prove", "Results"];
+
+/* Animations follow the device's "reduce motion" setting until someone uses the
+   switch at the bottom of the page. Only that choice is remembered. */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const chosen = () => { try { return localStorage.getItem("motion"); } catch { return null; } };
+const calm = { matches: false };
+function setCalm() {
+  calm.matches = chosen() ? chosen() === "off" : reduced.matches;
+  document.documentElement.classList.toggle("calm", calm.matches);
+  document.getElementById("motion").textContent = calm.matches ? "Turn animations on" : "Turn animations off";
+}
+reduced.addEventListener("change", setCalm);
+document.getElementById("motion").addEventListener("click", () => {
+  try { localStorage.setItem("motion", calm.matches ? "on" : "off"); } catch { /* storage is blocked */ }
+  setCalm();
+});
+setCalm();
+
+const flows = typeof document.startViewTransition === "function";
+document.documentElement.classList.toggle("flows", flows);
+
+/* ---------------------------------------------------------------- helpers */
+
+/* Build an element. Text is always added as text, never as HTML, so nothing
+   in a pasted chat can run on the page. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value === undefined || value === null) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+function svg(tag, props = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(props)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+
+const delay = (node, seconds) => { node.style.animationDelay = `${seconds}s`; return node; };
+const button = (kind, text, onclick, more = {}) => el("button", { class: kind, type: "button", onclick, ...more }, text);
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const say = (text) => { document.getElementById("live").textContent = text; };
+
+/* Change screens. Parts that share a name in styles.css (the problem card, the
+   ring, the steps) move to their new place; everything else fades.
+   move: forward, back, step (next question) or still (redraw in place).
+   after: runs once the new screen is on the page. */
+function show(stage, children, { move = "forward", after } = {}) {
+  scene += 1;
+  const update = () => {
+    const page = document.documentElement;
+    const hadSheet = main.querySelector(".sheet");
+    main.replaceChildren(...children.filter(Boolean));
+    main.inert = false;
+    page.dataset.move = move;
+    page.toggleAttribute("data-morph", Boolean(hadSheet && main.querySelector(".sheet")));
+    const stages = document.getElementById("stages");
+    stages.hidden = stage === null;
+    stages.replaceChildren(...STAGES.map((name, i) =>
+      el("li", { class: i === stage ? "now" : i < stage ? "past" : "", "aria-current": i === stage && "step" }, name)));
+    if (move === "forward" || move === "back") window.scrollTo(0, 0);
+    const heading = main.querySelector("h1, h2");
+    if (heading && move !== "still") { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+    if (after) after();
+  };
+  if (!flows || calm.matches || move === "still") return update();
+  main.inert = true;                        // a double click can't act twice
+  const change = document.startViewTransition(update);
+  change.ready.catch(() => {});             // skipped by a newer screen: fine
+  change.finished.catch(() => {});
+}
+
+/* Run a callback the first time a part of the page scrolls into view. */
+function whenSeen(node, callback) {
+  const watch = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) { watch.disconnect(); callback(); }
+  }, { threshold: .3 });
+  watch.observe(node);
+}
+
+async function post(path, body) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 65000);
+  try {
+    const reply = await fetch(path, {
+      method: "POST", signal: abort.signal,
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return reply.status === 429 ? { ok: false, reason: "busy" } : await reply.json();
+  } catch {
+    return { ok: false, reason: navigator.onLine ? "unavailable" : "offline" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const withUnit = (text, step) => {
+  if (step.kind === "money") return text.startsWith("-") ? `-$${text.slice(1)}` : `$${text}`;
+  if (step.kind === "percent") return `${text}%`;
+  return step.unit ? `${text} ${step.unit}` : text;
+};
+
+/* The problem as text. With `from`, each new number rolls over from its old one. */
+const problemText = (pieces, highlight, from) => el("p", { class: "question" }, pieces.map((p, i) => {
+  if (!p.number || !highlight) return p.text;
+  const old = from && from[i] && from[i].text !== p.text && !calm.matches ? from[i].text : null;
+  if (!old) return el("span", { class: "new" }, p.text);
+  const was = el("span", { class: "was", "aria-hidden": "true", onanimationend: () => was.remove() }, old);
+  return el("span", { class: "new roll" }, was, el("span", { class: "now" }, p.text));
+}));
+
+/* ------------------------------------------------------------ 0. welcome */
+
+const SAMPLE = [
+  ["Find the discount", true], ["Find the sale price", true], ["Find the tax", false], ["Find the final price", true],
+].map(([title, right], i) => ({ i, title, right, promised: true, flagged: false }));
+
+const sketch = (...parts) => svg("svg", { viewBox: "0 0 120 72", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+  ...parts.map(([d, kind = ""]) => svg("path", { d, class: kind, pathLength: 1 })));
+
+function introScreen(move) {
+  state = {};
+  const start = (kind = "go") => button(kind, "Start", () => visit("check"));
+  const demo = el("section", { class: "card pad demo", "aria-label": "Example result" },
+    el("div", { class: "demo-top" }, el("span", { class: "tag" }, "Example"),
+      el("p", { class: "soft" }, "A $120 jacket is 30% off, then 5% tax is added. What is the final price?")),
+    el("div", { class: "demo-body" }, ring(SAMPLE, true), tracks(SAMPLE, { flags: false, wait: true })),
+    el("p", { class: "demo-end" }, "Promised 4, proved 3. The tax step is the one to practice."));
+  const how = [
+    [sketch(["M14 12h52a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H28l-9 8v-8h-5a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5z"], ["M20 21h38M20 28h24", "faint"], ["M84 32h20a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5h-2v7l-8-7H62a5 5 0 0 1-5-5v-6"]),
+      "Paste", "Drop in a finished chat about one math problem. Cognition finds the steps."],
+    [sketch(["M22 10h76a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z"], ["M22 42h76a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V46a4 4 0 0 1 4-4z"], ["M30 20h34M30 52h26", "faint"], ["M82 20l4 4 7-8M82 52l4 4 7-8"]),
+      "Promise", "Choose the steps you could do alone, with no chat and no notes."],
+    [sketch(["M60 8a28 28 0 0 1 24.2 14"], ["M86.8 28.500a28 28 0 0 1-14.900 32.900"], ["M66 63.300a28 28 0 0 1-32.800-19.700"], ["M32 35.500a28 28 0 0 1 21-26.600", "faint"], ["M49 36l8 8 14-16"]),
+      "Prove", "Solve the same problem with new numbers, one step at a time."],
+  ];
+  const facts = [
+    ["Contact details are hidden first", "Emails, links, phone numbers and handles are hidden before anything is sent. You see the exact text and can edit it."],
+    ["Nothing is saved here", "Your chat goes through our web host to Anthropic, whose SI reads it. Cognition keeps no copy."],
+    ["The math is checked by code", "The SI only reads the chat. It can still misread one, so you can mark any step that looks wrong."],
+  ];
+  show(null, [
+    el("section", { class: "hero" },
+      el("h1", { class: "in" }, "Know it, or just followed it?"),
+      delay(el("p", { class: "in" }, "Paste a finished math homework chat and find out which steps you can do on your own."), .07),
+      delay(el("div", { class: "row in" }, start(), button("quiet", "See an example", () => {
+        if (examples[0]) draft = examples[0].chat;
+        visit("check");
+      })), .14)),
+    delay(el("div", { class: "in" }, demo), .22),
+    el("section", { class: "part" }, el("h2", {}, "How it works"),
+      el("ol", { class: "how" }, how.map(([drawing, title, text]) =>
+        el("li", { class: "rise" }, drawing, el("h3", {}, title), el("p", { class: "soft" }, text))))),
+    el("section", { class: "part" }, el("h2", {}, "What happens to your chat"),
+      el("dl", { class: "facts" }, facts.map(([title, text]) =>
+        el("div", { class: "rise" }, el("dt", {}, title), el("dd", { class: "soft" }, text))))),
+    el("section", { class: "part closing rise" }, el("h2", {}, "Try it on last night's homework"), start()),
+  ], {
+    move,
+    after() {
+      const mine = scene;
+      main.querySelectorAll(".rise").forEach((n) => whenSeen(n, () => n.classList.add("seen")));
+      whenSeen(demo.querySelector(".ring"), async () => {
+        if (!calm.matches) await pause(500);
+        play(demo, SAMPLE, calm.matches ? 0 : 520, () => mine === scene);
+      });
+    },
+  });
+}
+
+/* --------------------------------------------------------------- 1. paste */
+
+function pasteScreen(text = draft, move) {
+  state = {};
+  draft = text;
+  const box = el("textarea", {
+    id: "chat", spellcheck: "false", maxlength: 30000, "aria-label": "Your homework chat",
+    placeholder: "Paste the whole chat here, from your question to the final answer.",
+  });
+  box.value = text;
+  const next = button("go", "Check my steps", () => previewScreen(box.value), { disabled: !text.trim() });
+  const changed = () => { draft = box.value; next.disabled = !draft.trim(); };
+  box.addEventListener("input", changed);
+
+  show(0, [
+    el("div", { class: "head in" },
+      el("h2", {}, "Paste your homework chat"),
+      el("p", {}, "One math problem, from your question to the final answer.")),
+    el("section", { class: "card paste sheet" }, box,
+      el("div", { class: "row between" },
+        el("span", { class: "small soft" }, "An SI reads your chat and can make mistakes."), next)),
+    examples.length > 0 && delay(el("section", { class: "examples in" },
+      el("p", { class: "small soft" }, "No chat handy? Try an example."),
+      el("div", { class: "chips" }, examples.map((e) => button("chip", e.name, () => {
+        box.value = e.chat; changed(); next.focus();
+        box.classList.remove("filled"); void box.offsetWidth; box.classList.add("filled");
+        box.scrollIntoView({ block: "nearest" });
+      })))), .12),
+  ], { move });
+}
+
+function previewScreen(text, move) {
+  const masked = maskText(text.trim());
+  const parts = masked.split(/(\[(?:email|link|phone|handle) hidden\])/);
+  const hidden = (parts.length - 1) / 2;
+  show(0, [
+    el("div", { class: "head in" },
+      el("h2", {}, "This is exactly what gets sent"),
+      el("p", {}, hidden
+        ? `We hid ${count(hidden, "contact detail")}. If you see a name or anything else private, go back and remove it.`
+        : "If you see a name or anything else private, go back and remove it.")),
+    el("section", { class: "card paste sheet" },
+      el("div", { class: "sending", tabindex: 0, role: "region", "aria-label": "Text to be sent" },
+        parts.map((p, i) => (i % 2 ? el("mark", {}, p) : p))),
+      el("div", { class: "row between" },
+        button("link", "Go back and edit", () => pasteScreen(text, "back")),
+        button("go", "Send it", () => read(masked)))),
+  ], { move });
+}
+
+async function read(chat) {
+  state = { chat };
+  const note = el("p", {}, "Finding the steps, then checking the math. This can take up to a minute.");
+  show(0, [
+    el("div", { class: "head in" }, el("h2", {}, "Reading your chat"), note),
+    el("section", { class: "card sheet scan", "aria-hidden": "true" }, el("div", { class: "scan-text" }, chat)),
+    el("div", { class: "steps", "aria-hidden": "true" }, [0, 1, 2].map((i) =>
+      el("div", { class: "card step ghost" }, delay(el("i"), i * .18), delay(el("i"), i * .18)))),
+  ]);
+  say("Reading your chat.");
+  const mine = state;
+  const slow = setTimeout(() => { note.textContent = "Still reading. This one is taking a little longer."; }, 15000);
+  // Saved examples answer at once, so give this screen time to settle first.
+  const [data] = await Promise.all([post("/api/split", { chat }), pause(calm.matches ? 0 : 900)]);
+  clearTimeout(slow);
+  if (mine !== state) return;               // the student started again
+  if (!data.ok) return stoppedScreen(data.reason, data);
+  Object.assign(state, data, { promised: data.steps.map(() => null), flagged: data.steps.map(() => false), round: 0 });
+  promiseScreen();
+}
+
+/* ------------------------------------------------------------- 2. promise */
+
+function promiseScreen() {
+  const next = button("go", "Prove it", () => startRound(), { disabled: true });
+  const left = el("p", { class: "small soft" });
+  const update = () => {
+    const waiting = state.steps.filter((_, i) => state.promised[i] === null && !state.flagged[i]).length;
+    const usable = state.flagged.some((f) => !f);
+    next.disabled = waiting > 0 || !usable;
+    left.textContent = !usable ? "Every step is marked wrong, so there is nothing to test."
+      : waiting ? `${count(waiting, "step")} left to choose` : "Ready when you are.";
+  };
+  const cards = state.steps.map((step, i) => {
+    const pick = (value, text, kind) => el("label", { class: kind },
+      el("input", { type: "radio", name: `step${i}`, onchange: () => { state.promised[i] = value; update(); } }),
+      el("span", {}, text));
+    const card = el("li", { class: "card step" },
+      el("h3", {}, step.title),
+      el("div", { class: "choice", role: "radiogroup", "aria-label": step.title },
+        pick(true, "I could do this alone", "yes"), pick(false, "Not sure", "no")),
+      flagButton(i, () => { card.classList.toggle("flagged", state.flagged[i]); update(); }));
+    return card;
+  });
+  update();
+  show(1, [
+    el("div", { class: "head in" },
+      el("h2", {}, "Which steps could you do alone?"),
+      el("p", {}, "Be honest. No chat, no notes, just you.")),
+    el("section", { class: "card pad sheet" }, el("span", { class: "label" }, "Your problem"), problemText(state.original)),
+    el("ol", { class: "steps" }, cards),
+    delay(el("div", { class: "row between in" }, left, next), .3),
+  ]);
+  say(`Found ${count(state.steps.length, "step")}.`);
+}
+
+function flagButton(i, onchange) {
+  const words = () => (state.flagged[i] ? "Put this step back" : "This looks wrong");
+  const b = button("link", words(), () => {
+    state.flagged[i] = !state.flagged[i];
+    b.textContent = words();
+    b.setAttribute("aria-label", `${words()}: ${state.steps[i].title}`);
+    onchange();
+  }, { "aria-label": `${words()}: ${state.steps[i].title}` });
+  return b;
+}
+
+/* --------------------------------------------------------------- 3. prove */
+
+function startRound() {
+  state.before = state.round ? state.twins[state.round - 1].text : state.original;
+  state.twin = state.twins[state.round];
+  state.results = [];
+  proveScreen();
+}
+
+function proveScreen() {
+  const i = state.results.length;
+  const step = state.steps[i];
+  const input = el("input", { id: "answer", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: 40, "aria-describedby": "hint" });
+  const hint = el("p", { class: "hint", id: "hint" }, step.kind === "count" ? "Type a whole number."
+    : step.kind === "money" ? "Round to the nearest cent if you need to."
+      : "Fractions are fine. For long decimals, give at least three digits.");
+  const submit = el("button", { class: "go", type: "submit" }, "Check");
+  const skip = button("link", "I don't know this one", () => send("0", true));
+  const form = el("form", { class: "answer", onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); } },
+    el("div", { class: "box" }, step.kind === "money" && el("span", {}, "$"), input,
+      (step.kind === "percent" || step.unit) && el("span", {}, step.kind === "percent" ? "%" : step.unit)),
+    submit);
+  const area = el("div", {}, form, el("div", { class: "row between" }, hint, skip));
+
+  async function send(answer, skipped = false) {
+    submit.disabled = skip.disabled = true;
+    const mine = state;
+    const got = await post("/api/check", { steps: state.steps, values: state.twin.values, index: i, answer });
+    if (mine !== state) return;
+    if (!got.ok) {
+      submit.disabled = skip.disabled = false;
+      hint.className = "hint bad";
+      hint.textContent = got.reason === "not_a_number" ? "Type just a number, such as 12.5 or 3/4."
+        : "That didn't go through. Please try again.";
+      say(hint.textContent);
+      input.focus();
+      return;
+    }
+    const right = got.right && !skipped;
+    state.results.push({ right, value: got.value, typed: skipped ? null : answer });
+    const last = state.results.length === state.steps.length;
+    const next = button("go", last ? "See my results" : "Next step", last ? revealScreen : proveScreen);
+    const value = `${got.exact ? "" : "about "}${withUnit(got.value, step)}`;
+    area.replaceChildren(el("div", { class: `verdict in${right ? "" : " miss"}` },
+      el("div", {}, el("strong", {}, right ? "You did it" : "Not yet"),
+        right ? `It's ${value}.` : last ? `It's ${value}.` : `It's ${value}. Use that for the next steps.`), next));
+    rail.children[i].className = right ? "done" : "miss";
+    say(`${right ? "You did it." : "Not yet."} It's ${value}.`);
+    next.focus({ preventScroll: true });
+  }
+
+  const rail = el("div", { class: "rail", "aria-hidden": "true" }, state.steps.map((_, n) =>
+    el("i", { class: n < i ? (state.results[n].right ? "done" : "miss") : n === i ? "now" : "" })));
+
+  const ask = el("section", { class: "card pad ask" },
+    el("span", { class: "label" }, `Step ${i + 1} of ${state.steps.length}`),
+    el("h2", {}, el("label", { for: "answer" }, step.title)), area);
+  show(2, [
+    el("section", { class: "card pad sheet" },
+      el("span", { class: "label" }, "Same problem, new numbers"),
+      problemText(state.twin.text, true, i === 0 && state.before)),
+    rail,
+    i > 0 && el("ul", { class: "so-far", "aria-label": "Your solution so far" }, state.results.map((r, n) =>
+      el("li", { class: n === i - 1 ? "drop" : "" }, el("span", {}, state.steps[n].title), el("b", {}, withUnit(r.value, state.steps[n]))))),
+    ask,
+  ], {
+    move: i ? "step" : "forward",
+    after() {
+      input.focus({ preventScroll: true });
+      if (i) ask.scrollIntoView({ block: "nearest" });
+    },
+  });
+}
+
+/* ------------------------------------------------------------- 4. results */
+
+const TICK = "M4 12.5l5 5L20 6.5";
+const icon = (d) => svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d }));
+
+const outcome = () => state.steps.map((step, i) => ({
+  ...step, i, promised: state.promised[i], flagged: state.flagged[i], ...state.results[i],
+}));
+
+/* Fill in a waiting ring and table, one step at a time. */
+async function play(root, steps, every, alive) {
+  const rows = root.querySelectorAll("tbody tr");
+  const total = root.querySelector(".tally");
+  let proven = 0;
+  for (const [n, step] of steps.entries()) {
+    const nodes = rows[n].querySelectorAll(".node");
+    rows[n].classList.add("lit");
+    if (nodes[0]) nodes[0].classList.remove("wait");
+    if (every) await pause(every * .45);
+    if (!alive()) return;
+    if (nodes[1]) nodes[1].classList.remove("wait");
+    const arc = root.querySelector(`.mark[data-step="${step.i}"]`);
+    if (arc) arc.classList.add("on");
+    if (step.right && !step.flagged) total.textContent = String(proven += 1);
+    if (every) await pause(every * .55);
+    if (!alive()) return;
+  }
+}
+
+/* The results are known by now. This shows them step by step, and any click
+   or key moves straight on. */
+function revealScreen() {
+  if (calm.matches) return resultsScreen();
+  const steps = outcome();
+  const used = steps.filter((s) => !s.flagged);
+  if (!used.length) return resultsScreen();
+  const stage = el("div", { class: "reveal" },
+    el("h2", { class: "in" }, "Putting it together"),
+    ring(used, true),
+    el("section", { class: "card pad board" }, tracks(steps, { flags: false, wait: true })),
+    el("p", { class: "small soft" }, "Click or press any key to skip"));
+  show(3, [stage], {
+    async after() {
+      const mine = scene;
+      const alive = () => mine === scene;
+      const leaving = new AbortController();
+      const finish = () => { leaving.abort(); if (alive()) resultsScreen(); };
+      const key = (e) => {
+        if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || ["Tab", "Shift"].includes(e.key)) return;
+        e.preventDefault();
+        finish();
+      };
+      await pause(450);
+      if (!alive()) return;
+      document.addEventListener("keydown", key, { signal: leaving.signal });
+      main.addEventListener("click", finish, { signal: leaving.signal });
+      await play(stage, steps, 1600 / steps.length, alive);
+      await pause(450);
+      finish();
+    },
+  });
+}
+
+function resultsScreen(redraw) {
+  const steps = outcome();
+  const used = steps.filter((s) => !s.flagged);
+  const proven = used.filter((s) => s.right);
+  const promised = used.filter((s) => s.promised);
+  const broken = promised.filter((s) => !s.right);
+  const surprise = used.filter((s) => s.right && !s.promised);
+  const practice = broken[0] || used.find((s) => !s.right);
+
+  const headline = !used.length ? "Nothing left to count"
+    : !practice ? "You proved every step"
+      : broken.length ? `${broken.length === 1 ? "One step" : `${broken.length} steps`} you only thought you knew`
+        : "You knew what you didn't know";
+  const more = surprise.length ? ` You also proved ${count(surprise.length, "step")} you weren't sure about.` : "";
+
+  show(3, [
+    el("div", { class: "stack results" },
+      el("section", { class: "card pad overview" }, ring(used),
+        delay(el("div", { class: "summary in" }, el("h2", {}, headline),
+          el("p", {}, `You promised ${promised.length} and proved ${proven.length} of ${used.length}.${more}`)), .12)),
+      practice && practiceCard(practice),
+      el("section", { class: "card pad board" }, el("h3", {}, "Promised and proven"), tracks(steps),
+        el("p", { class: "legend small soft" }, "A dashed circle means not yet. A question mark means you weren't sure.")),
+      whoCard(used),
+      delay(el("div", { class: "row in" },
+        state.round + 1 < state.twins.length
+          && button("go", "Try new numbers", () => { state.round += 1; startRound(); }),
+        button("quiet", "Check another chat", () => pasteScreen("", "back"))), .4),
+      el("p", { class: "small soft" }, "Practice only, not for real doses, measurements or building work.")),
+  ], { move: redraw === true ? "still" : "forward" });
+  say(`${headline}. You proved ${proven.length} of ${used.length} steps.`);
+}
+
+/* One arc per step: thick when proven, thin and clay when not yet.
+   With `wait`, the arcs stay empty until play() fills them. */
+function ring(steps, wait = false) {
+  const drawing = svg("svg", { viewBox: "0 0 200 200", "aria-hidden": "true" });
+  const slot = (Math.PI * 2) / Math.max(steps.length, 1);
+  const point = (a) => `${(100 + 86 * Math.cos(a)).toFixed(2)} ${(100 + 86 * Math.sin(a)).toFixed(2)}`;
+  steps.forEach((step, n) => {
+    const from = n * slot + .11;
+    const to = (n + 1) * slot - .11;
+    const d = `M${point(from)}A86 86 0 ${to - from > Math.PI ? 1 : 0} 1 ${point(to)}`;
+    drawing.append(svg("path", { d, class: "bed" }),
+      svg("path", { d, class: `mark ${step.right ? "fill" : "gap"}${wait ? "" : " on"}`, pathLength: 1, "data-step": step.i }));
+  });
+  const total = wait ? 0 : steps.filter((s) => s.right).length;
+  return el("div", { class: "ring" }, drawing,
+    el("div", {}, el("span", { class: "big" }, el("span", { class: "tally" }, String(total)), " ", el("small", {}, `of ${steps.length}`)),
+      el("span", { class: "soft" }, "steps proven")));
+}
+
+function tracks(steps, { flags = true, wait = false } = {}) {
+  const node = (kind, words, mark) => el("span", { class: `node ${kind}${wait ? " wait" : ""}` }, mark, el("span", { class: "sr" }, words));
+  const redraw = (i) => {
+    resultsScreen(true);
+    main.querySelectorAll("tbody .link")[i].focus({ preventScroll: true });
+  };
+  return el("table", {},
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Step"), el("th", { scope: "col" }, "Promised"), el("th", { scope: "col" }, "Proven"))),
+    el("tbody", {}, steps.map((s, i) =>
+      el("tr", { class: `${wait ? "" : "lit "}${s.flagged ? "flagged" : s.promised && !s.right ? "mismatch" : ""}` },
+        el("th", { scope: "row" }, el("span", { class: "name" }, s.title), flags && flagButton(s.i, () => redraw(i))),
+        el("td", {}, s.flagged ? "Left out" : s.promised ? node("promise", "Promised", icon(TICK)) : node("unsure", "Not sure", el("span", { "aria-hidden": "true" }, "?"))),
+        el("td", {}, s.flagged ? "Left out" : s.right ? node("yes", "Proven", icon(TICK)) : node("miss", "Not yet"))))));
+}
+
+function practiceCard(step) {
+  const who = { si: "Where the SI did it in your chat", student: "What you wrote in your chat", unclear: "From your chat" }[step.done_by];
+  return delay(el("section", { class: "card pad next in" },
+    el("span", { class: "label" }, "Practice this next"), el("h2", {}, step.title),
+    el("div", { class: "pair" },
+      step.typed !== null && el("div", {}, el("span", { class: "small soft" }, "You wrote"), el("b", { class: "off" }, withUnit(step.typed.replace(/^\$|%$/g, ""), step))),
+      el("div", {}, el("span", { class: "small soft" }, "It should be"), el("b", { class: "true" }, withUnit(step.value, step)))),
+    step.evidence && el("blockquote", {}, el("span", {}, who), `“${step.evidence}”`)), .15);
+}
+
+function whoCard(steps) {
+  const names = { student: "You", si: "The SI", unclear: "Unclear" };
+  const groups = Object.keys(names).map((k) => [k, steps.filter((s) => s.done_by === k).length]).filter(([, n]) => n);
+  if (!groups.length) return null;
+  return delay(el("section", { class: "card pad in" }, el("h3", {}, "Who did each step in the chat"),
+    el("ol", { class: "who" }, steps.map((s, n) => delay(el("li", { class: s.done_by, title: s.title },
+      el("span", { "aria-hidden": "true" }, String(s.i + 1)), el("span", { class: "sr" }, `${s.title}: ${names[s.done_by]}`)), .35 + n * .07))),
+    el("ul", { class: "key" }, groups.map(([k, n]) => el("li", {}, el("i", { class: k }), `${names[k]}: ${count(n, "step")}`)))), .32);
+}
+
+/* ------------------------------------------------------------- 5. stopped */
+
+const REASONS = {
+  not_math: ["This doesn't look like a math problem we can check", "Cognition works on problems with one number as the answer. It can't check essays, reading questions, or answers that are an expression or a graph."],
+  no_clear_answer: ["We couldn't find one final answer", "Paste one problem at a time, with the chat's final number. If the question has a figure or table, describe it in words."],
+  answer: ["This chat's answer looks wrong", "We could have misread it, so check with your teacher or notes before you trust either number. We won't quiz you until they match."],
+  numbers: ["We may have misread the numbers", "Some numbers we found weren't in your chat, so we stopped. Try pasting the whole chat again."],
+  steps: ["This problem doesn't split into steps well", "Cognition needs 2 to 8 steps. Try a problem with a little more, or a little less, to it."],
+  formula: ["We couldn't follow the math", "We weren't sure enough about the steps to test you on them. Try another problem."],
+  no_twin: ["We couldn't make a fair version of this problem", "New numbers kept breaking the story. Try another problem."],
+  too_big: ["That chat is too long", "Paste only the part about one problem."],
+  busy: ["Lots of people are checking steps right now", "Wait a minute, then try again."],
+  offline: ["You're offline", "Reconnect, then try again. Your chat is still here."],
+  setup: ["Cognition isn't connected to its SI yet", "The site's owner needs to check the API key. The examples work without it."],
+  unavailable: ["That didn't work", "Something went wrong on our side. Your chat is still here, so you can try again."],
+};
+REASONS.template = REASONS.unreadable = REASONS.bad_request = REASONS.empty = REASONS.formula;
+const CAN_RETRY = ["busy", "offline", "unavailable", "unreadable", "formula", "template"];
+
+function stoppedScreen(reason, data = {}) {
+  if (reason === "needs_support") return supportScreen();
+  const [title, text] = REASONS[reason] || REASONS.unavailable;
+  const chat = state.chat;
+  const [theirs, ours] = [data.theirs, data.ours].map((n) => n && withUnit(n, data));
+  const different = reason === "answer" && theirs && ours && theirs !== ours;
+  show(-1, [el("section", { class: "card pad stop in" }, el("h2", {}, title),
+    different && el("div", { class: "pair versus" },
+      el("div", {}, el("span", { class: "small soft" }, "The chat ends with"), el("b", {}, theirs)),
+      el("div", {}, el("span", { class: "small soft" }, "We got"), el("b", {}, ours))),
+    el("p", {}, text),
+    el("div", { class: "row" },
+      CAN_RETRY.includes(reason) && button("go", "Try again", () => read(chat)),
+      button(CAN_RETRY.includes(reason) ? "quiet" : "go", "Edit my chat", () => pasteScreen(chat, "back"))))]);
+  say(different ? `${title}. The chat ends with ${theirs}. We got ${ours}.` : title);
+}
+
+function supportScreen() {
+  show(-1, [el("section", { class: "card pad stop in" },
+    el("h2", {}, "The math can wait"),
+    el("p", {}, "Something in your chat made us think you might be having a hard time or might not be safe. You deserve help from a person. Please talk to an adult you trust, such as a parent, teacher or school counselor."),
+    el("ul", { class: "help" },
+      el("li", {}, "In the U.S., call or text ", el("a", { href: "tel:988" }, "988"), " for the Suicide & Crisis Lifeline. It's free and open all day and night."),
+      el("li", {}, "Somewhere else? ", el("a", { href: "https://findahelpline.com", rel: "noreferrer", target: "_blank" }, "findahelpline.com"), " lists free lines by country."),
+      el("li", {}, "If you're in danger right now, call your local emergency number.")),
+    el("div", { class: "row" }, button("quiet", "Back to the start", () => pasteScreen("", "back"))))]);
+}
+
+/* ------------------------------------------------------------------ start */
+
+/* Two addresses: / is the welcome page and /#check is the app. */
+const route = (move) => (location.hash === "#check" ? pasteScreen(draft, move) : introScreen(move));
+
+function visit(place) {
+  history.pushState(null, "", place === "check" ? "#check" : location.pathname);
+  route(place === "check" ? "forward" : "back");
+}
+
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", () => route(location.hash === "#check" ? "forward" : "back"));
+document.getElementById("home").addEventListener("click", () => {
+  if (location.hash) visit("intro"); else window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" });
+});
+fetch("/examples.json").then((r) => r.json()).then((list) => { examples = list; }).catch(() => {}).finally(() => route("still"));
