@@ -501,6 +501,9 @@ def _twin_ok(problem, values, answers, old_answers, fixed, tidy) -> bool:
     quantities, steps = problem["quantities"], problem["steps"]
     if any(q["value"] and values[q["name"]] == q["value"] for q in quantities):
         return False
+    # A new 1 breaks some problems: log base 1 doesn't exist, and "1x²" looks odd.
+    if any(abs(values[q["name"]]) == 1 != abs(q["value"]) for q in quantities):
+        return False
     if answers[-1] == old_answers[-1]:
         return False
     for i, (step, new, old) in enumerate(zip(steps, answers, old_answers)):

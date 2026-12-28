@@ -1,5 +1,7 @@
+import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 
@@ -312,3 +314,35 @@ def test_a_problem_with_only_fixed_numbers_has_no_new_version():
     problem = problem_of("What is the square root of the square of 3?", [],
                          [("3*3", "s", "measure"), ("sqrt(s)", "x", "measure")], 3)
     assert verify(problem, "Me: 3 squared, then the root?\nSI: 3") == (False, "no_twin")
+
+
+# ------------------------------------------- numbers that turn into 1
+
+EXAMPLES = json.loads((Path(__file__).parent.parent / "examples.json").read_text())
+
+
+def one_number(value, formula="n*7+40", kind="measure"):
+    return dict(quantities=[dict(name="n", value=value, kind=kind)],
+                steps=[dict(title="Work it out", formula=formula, result="r", kind="measure", unit="")])
+
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=[e["name"] for e in EXAMPLES])
+def test_an_example_never_gets_a_new_1(example):
+    was = {q["name"]: q["value"] for q in example["problem"]["quantities"]}
+    for seed in range(40):
+        twin = make_twin(example["problem"], random.Random(seed))
+        assert twin, "no twin"
+        assert not [n for n, v in twin[0].items() if abs(v) == 1 and abs(was[n]) != 1]
+
+
+@pytest.mark.parametrize("value,kind", [(2.0, "measure"), (-2.0, "measure"), (0.5, "measure"), (-0.5, "measure"),
+                                        (1.2, "measure"), (2.0, "percent"), (2.0, "count")])
+def test_no_number_turns_into_1(value, kind):
+    twins = [make_twin(one_number(value, kind=kind), random.Random(seed)) for seed in range(200)]
+    assert all(twins)
+    assert not [t for t in twins if abs(t[0]["n"]) == 1]
+
+
+@pytest.mark.parametrize("value", [1.0, -1.0])
+def test_a_number_that_was_already_1_still_gets_a_twin(value):
+    assert all(make_twin(one_number(value), random.Random(seed)) for seed in range(50))
