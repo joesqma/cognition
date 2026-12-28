@@ -8,6 +8,7 @@ import math
 import operator
 import random
 import re
+from decimal import Decimal
 from fractions import Fraction
 
 
@@ -191,7 +192,7 @@ def show(value: float, kind: str = "measure") -> str:
         return f"{value:.0f}" if abs(value) < 10000 else f"{value:,.0f}"
     if fraction := _simple_fraction(value, 2e-6):
         return f"{fraction.numerator}/{fraction.denominator}"
-    return f"{value:.4f}".rstrip("0") if abs(value) >= 1 else f"{value:.4g}"
+    return f"{value:.4f}".rstrip("0") if abs(value) >= 1 else f"{Decimal(f'{value:.4g}'):f}"
 
 
 def _simple_fraction(value, gap=5e-4):
@@ -260,6 +261,17 @@ def _same_answer(chat_answer: float, right: float, kind: str) -> bool:
     return gap <= unit / 2 + 1e-9 or (places >= 3 and gap < unit)
 
 
+def _use_degrees(problem: dict):
+    """Our cos already takes degrees, but Claude sometimes writes
+    cos(angle*pi/180) or acos(x)*180/pi, which would convert twice."""
+    for step in problem["steps"]:
+        f = re.sub(r"\b(sin|cos|tan)\(([^()]*?)\s*\*\s*(?:pi\s*/\s*180|\(\s*pi\s*/\s*180\s*\))\s*\)",
+                   r"\1(\2)", step["formula"])
+        f = re.sub(r"\b(sin|cos|tan)\(\s*\(?\s*pi\s*/\s*180\s*\)?\s*\*\s*([^()]*)\)", r"\1(\2)", f)
+        step["formula"] = re.sub(r"\b((?:asin|acos|atan)\([^()]*\))\s*\*\s*"
+                                 r"(?:180\s*/\s*pi|\(\s*180\s*/\s*pi\s*\))", r"\1", f)
+
+
 def _drop_stray_dollars(problem: dict, chat: str):
     """Claude sometimes writes "${count} bacteria". Keep the dollar sign only
     for money, or where the chat has one in front of that number."""
@@ -286,6 +298,7 @@ def verify(problem: dict, chat: str) -> tuple:
     if len(values) != len(quantities) or len(values) > 12 or not all(
             n.isidentifier() and n not in FUNCTIONS and n not in CONSTANTS for n in values):
         return False, "formula"
+    _use_degrees(problem)
     if set(re.findall(r"\{(\w+)\}", problem["template"])) != set(values):
         return False, "template"
 
@@ -335,15 +348,21 @@ def _new_number(q: dict, rng) -> float:
     return sign * round(new, places)
 
 
-def _uses_givens(problem: dict, index: int) -> bool:
-    """Whether a step depends on a number that can change. A step such as
-    180-90 doesn't, so its answer is allowed to stay the same."""
-    names = {q["name"] for q in problem["quantities"]}
-    for step in problem["steps"][:index + 1]:
-        uses = bool(names & set(re.findall(r"[A-Za-z_]\w*", step["formula"])))
-        if uses:
-            names.add(step["result"])
-    return uses
+def _never_changes(problem: dict, old: list, rng) -> list:
+    """Which steps have the same answer whatever the numbers are, such as
+    180-90 or 0/(rate+1). Those are allowed to stay the same."""
+    fixed, tried = [True] * len(old), 0
+    for _ in range(200):
+        values = {q["name"]: _new_number(q, rng) for q in problem["quantities"]}
+        try:
+            answers = solve(problem["steps"], values)
+        except MathError:
+            continue
+        fixed = [f and new == was for f, new, was in zip(fixed, answers, old)]
+        tried += 1
+        if tried == 40:
+            break
+    return fixed if tried else [False] * len(old)
 
 
 def _as_short(new: float, old: float) -> bool:
@@ -353,18 +372,20 @@ def _as_short(new: float, old: float) -> bool:
     return places is None or abs(round(new, max(places, 2)) - new) < 1e-9
 
 
-def _twin_ok(problem, values, answers, old_answers, tidy) -> bool:
+def _twin_ok(problem, values, answers, old_answers, fixed, tidy) -> bool:
     quantities, steps = problem["quantities"], problem["steps"]
     if any(q["value"] and values[q["name"]] == q["value"] for q in quantities):
         return False
     if answers[-1] == old_answers[-1]:
         return False
     for i, (step, new, old) in enumerate(zip(steps, answers, old_answers)):
-        if new == old and _uses_givens(problem, i):
+        if new == old and not fixed[i]:
             return False
         if (new > 0) != (old > 0) or (new < 0) != (old < 0):
             return False
         if step["kind"] == "count" and not whole(new):
+            return False
+        if 0 < abs(new) < .001 <= abs(old):      # too tiny to type comfortably
             return False
         if tidy and ((whole(old) and not whole(new)) or not _as_short(new, old)
                      or (step["kind"] == "money" and clean_cents(old) and not clean_cents(new))):
@@ -384,6 +405,7 @@ def make_twin(problem: dict, rng=random, tries: int = 6000):
     """New numbers in the same formulas: (values, answers), or None."""
     steps = problem["steps"]
     old = solve(steps, {q["name"]: q["value"] for q in problem["quantities"]})
+    fixed = _never_changes(problem, old, rng)
     for attempt in range(tries):
         values = {q["name"]: _new_number(q, rng) for q in problem["quantities"]}
         try:
@@ -391,7 +413,7 @@ def make_twin(problem: dict, rng=random, tries: int = 6000):
         except MathError:
             continue
         # Insist on friendly numbers first, then settle for possible ones.
-        if _twin_ok(problem, values, answers, old, tidy=attempt < tries * 0.7):
+        if _twin_ok(problem, values, answers, old, fixed, tidy=attempt < tries * 0.7):
             return values, answers
     return None
 
@@ -412,12 +434,27 @@ def make_twins(problem: dict, count: int = 3) -> list:
 
 def retitle(title: str, quantities: list, values: dict) -> str:
     """A step title with the new numbers, for the few titles that mention a
-    number from the problem, such as "Find x(x - 6)"."""
+    number from the problem, such as "Find x(x - 6)", or the name we gave it,
+    such as "Find e^x at x = ln(bound)". A name that is also an ordinary word,
+    as in "Find the growth rate", is left alone unless it sits inside math."""
+    by_name = {q["name"]: q for q in quantities}
+    names = "|".join(sorted(map(re.escape, by_name), key=len, reverse=True)) or r"(?!)"
+    long_names = "|".join(re.escape(n) for n in by_name if "_" in n) or r"(?!)"
+    in_math = r"(?:(?<=[A-Za-z]\()|(?<=\^)|(?<=\^\()|(?<![\w)]-)(?<=-)"
+    in_math += r"|(?<=\bln )|(?<=[\d)]/)"
+    in_math += r"|(?<=\bby ))" if re.search("divid|multipl", title, re.I) else ")"
+    number = rf"(?<![\w.^])(?:{_NUMBER})(?![\d.]*\d)"
+
     def swap(match):
-        number = float(match[0].replace(",", ""))
-        same = [q for q in quantities if q["value"] == number]
-        return show(values[same[0]["name"]], same[0]["kind"]) if len(same) == 1 else match[0]
-    return re.sub(rf"(?<![\w.^])(?:{_NUMBER})(?![\d.]*\d)", swap, title)
+        if name := match["braced"] or match["long"] or match["short"]:
+            return show(values[name], by_name[name]["kind"])
+        old = float(match[0].replace(",", ""))
+        same = [q for q in quantities if q["value"] == old]
+        if len(same) != 1 or values[same[0]["name"]] == old:
+            return match[0]
+        return show(values[same[0]["name"]], same[0]["kind"])
+    return re.sub(rf"\{{(?P<braced>{names})\}}|\b(?P<long>{long_names})\b"
+                  rf"|{in_math}(?P<short>{names})\b|{number}", swap, title)
 
 
 def _powers(text: str) -> str:

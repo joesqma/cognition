@@ -99,6 +99,9 @@ function show(stage, children, { move = "forward", after } = {}) {
   change.finished.catch(() => {});
 }
 
+/* Move the page along, so nobody has to scroll to reach the next thing. */
+const follow = (node, block = "nearest") => node.scrollIntoView({ block, behavior: calm.matches ? "auto" : "smooth" });
+
 /* Run a callback the first time a part of the page scrolls into view. */
 function whenSeen(node, callback) {
   const watch = new IntersectionObserver((entries) => {
@@ -109,16 +112,19 @@ function whenSeen(node, callback) {
 
 const riseIn = () => main.querySelectorAll(".rise").forEach((n) => whenSeen(n, () => n.classList.add("seen")));
 
-async function post(path, body) {
+async function post(path, body, seconds = 60) {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 65000);
+  const timer = setTimeout(() => abort.abort(), seconds * 1000);
   try {
     const reply = await fetch(path, {
       method: "POST", signal: abort.signal,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    return reply.status === 429 ? { ok: false, reason: "busy" } : await reply.json();
+    if (reply.status === 429) return { ok: false, reason: "busy" };
+    if (reply.status === 504) return { ok: false, reason: "slow" };
+    return await reply.json();
   } catch {
+    if (abort.signal.aborted) return { ok: false, reason: "slow" };
     return { ok: false, reason: navigator.onLine ? "unavailable" : "offline" };
   } finally {
     clearTimeout(timer);
@@ -306,10 +312,13 @@ async function read(chat) {
   ]);
   say("Reading your chat.");
   const mine = state;
-  const slow = setTimeout(() => { note.textContent = "Still reading. This one is taking a little longer."; }, 15000);
+  const notes = [
+    [15, "Still reading. This one is taking a little longer."],
+    [35, "Still working on it. Longer problems can take a minute or two, so keep this page open."],
+  ].map(([seconds, text]) => setTimeout(() => { note.textContent = text; say(text); }, seconds * 1000));
   // Saved examples answer at once, so give this screen time to settle first.
-  const [data] = await Promise.all([post("/api/split", { chat }), pause(calm.matches ? 0 : 900)]);
-  clearTimeout(slow);
+  const [data] = await Promise.all([post("/api/split", { chat }, 260), pause(calm.matches ? 0 : 900)]);
+  notes.forEach(clearTimeout);
   if (mine !== state) return;               // the student started again
   if (!data.ok) return stoppedScreen(data.reason, data);
   Object.assign(state, data, { promised: data.steps.map(() => null), flagged: data.steps.map(() => false), round: 0 });
@@ -329,15 +338,21 @@ function promiseScreen() {
     left.textContent = !usable ? "Every step is marked wrong, so there is nothing to test."
       : waiting ? `${count(waiting, "step")} left to choose` : "Ready when you are.";
   };
+  const chosen = (i) => state.promised[i] !== null || state.flagged[i];
+  const onward = (i) => {                    // to the next step still waiting, then the button
+    const waiting = state.steps.map((_, n) => n).filter((n) => !chosen(n));
+    const to = waiting.find((n) => n > i) ?? waiting[0];
+    follow(to === undefined ? next : cards[to], "center");
+  };
   const cards = state.steps.map((step, i) => {
     const pick = (value, text, kind) => el("label", { class: kind },
-      el("input", { type: "radio", name: `step${i}`, onchange: () => { state.promised[i] = value; update(); } }),
+      el("input", { type: "radio", name: `step${i}`, onchange: () => { const first = !chosen(i); state.promised[i] = value; update(); if (first) onward(i); } }),
       el("span", {}, text));
     const card = el("li", { class: "card step" },
       el("h3", {}, step.title),
       el("div", { class: "choice", role: "radiogroup", "aria-label": step.title },
         pick(true, "I could do this alone", "yes"), pick(false, "Not sure", "no")),
-      flagButton(i, () => { card.classList.toggle("flagged", state.flagged[i]); update(); }));
+      flagButton(i, () => { card.classList.toggle("flagged", state.flagged[i]); update(); if (state.flagged[i] && state.promised[i] === null) onward(i); }));
     return card;
   });
   update();
@@ -413,16 +428,26 @@ function proveScreen() {
     rail.children[i].className = right ? "done" : "miss";
     say(`${right ? "You did it." : "Not yet."} It's ${value}.`);
     next.focus({ preventScroll: true });
+    follow(ask);
   }
 
   const rail = el("div", { class: "rail", "aria-hidden": "true" }, state.steps.map((_, n) =>
     el("i", { class: n < i ? (state.results[n].right ? "done" : "miss") : n === i ? "now" : "" })));
 
+  /* Keep the question in the same spot, midway between the pinned problem and the
+     bottom of the window, as the list of answers above it grows. */
+  const glide = () => {
+    const sheet = main.querySelector(".sheet");
+    const pinned = getComputedStyle(sheet).position === "sticky" ? sheet.offsetHeight + 24 : 24;
+    ask.style.scrollMarginTop = `${pinned}px`;
+    follow(ask, pinned + ask.offsetHeight + 24 > innerHeight ? "end" : "center");
+  };
+
   const ask = el("section", { class: "card pad ask" },
     el("span", { class: "label" }, `Step ${i + 1} of ${state.steps.length}`),
     el("h2", {}, el("label", { for: "answer" }, step.title)), area);
   show(2, [
-    el("section", { class: "card pad sheet" },
+    el("section", { class: "card pad sheet stay" },
       el("span", { class: "label" }, "Same problem, new numbers"),
       problemText(state.twin.text, true, i === 0 && state.before)),
     rail,
@@ -433,7 +458,8 @@ function proveScreen() {
     move: i ? "step" : "forward",
     after() {
       input.focus({ preventScroll: true });
-      if (i) ask.scrollIntoView({ block: "nearest" });
+      if (i) glide();
+      else ask.scrollIntoView({ block: "nearest" });    // leave the problem in view to read first
     },
   });
 }
@@ -602,10 +628,11 @@ const REASONS = {
   busy: ["Lots of people are checking steps right now", "Wait a minute, then try again."],
   offline: ["You're offline", "Reconnect, then try again. Your chat is still here."],
   setup: ["Cognition isn't connected to its SI yet", "The site's owner needs to check the API key. The examples work without it."],
+  slow: ["This one took too long", "Your chat is still here, so you can try again. Pasting only the part about one problem can help."],
   unavailable: ["That didn't work", "Something went wrong on our side. Your chat is still here, so you can try again."],
 };
 REASONS.template = REASONS.unreadable = REASONS.bad_request = REASONS.empty = REASONS.formula;
-const CAN_RETRY = ["busy", "offline", "unavailable", "unreadable", "formula", "template"];
+const CAN_RETRY = ["busy", "offline", "slow", "unavailable", "unreadable", "formula", "template"];
 
 function stoppedScreen(reason, data = {}) {
   if (reason === "needs_support") return supportScreen();

@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -22,6 +23,8 @@ app.config["MAX_CONTENT_LENGTH"] = 40 * 1024
 # one is instant and free.
 EXAMPLES = {e["chat"].strip(): e["problem"]
             for e in json.loads((HERE / "examples.json").read_text())}
+
+READ_SECONDS = 230   # for all tries together; Vercel stops a request at 300
 
 # If the reading is malformed, the model gets one more go with a hint.
 RETRY_HINTS = {
@@ -82,7 +85,7 @@ def split():
         ok=True,
         saved_example=bool(example),
         original=checker.fill(problem["template"], quantities, original),
-        steps=problem["steps"],
+        steps=[{**s, "title": checker.retitle(s["title"], quantities, original)} for s in problem["steps"]],
         twins=[{"values": values,
                 "titles": [checker.retitle(s["title"], quantities, values) for s in problem["steps"]],
                 "text": checker.fill(problem["template"], quantities, values)}
@@ -92,10 +95,12 @@ def split():
 
 def read_live(chat):
     """Claude reads the chat, with one more go if the reading is malformed."""
+    start = time.monotonic()
     problem = splitter.split_chat(chat)
     ok, reason = _judge(problem, chat)
     if not ok and reason in RETRY_HINTS:
-        problem = splitter.split_chat(chat, RETRY_HINTS[reason])
+        left = max(READ_SECONDS - (time.monotonic() - start), 10)
+        problem = splitter.split_chat(chat, RETRY_HINTS[reason], min(left, 180))
         ok, reason = _judge(problem, chat)
     return problem, ok, reason
 

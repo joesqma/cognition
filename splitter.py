@@ -122,7 +122,9 @@ Each step has:
   value.
 - formula: use only quantity names, results of earlier steps, plain numbers,
   + - * / ** and sqrt, abs, log (base 10), ln, sin, cos, tan, asin, acos,
-  atan and pi. Angles are in degrees, so convert radians with 180/pi. Refer
+  atan and pi. These already work in degrees, so write
+  cos(angle), never cos(angle*pi/180). Only an angle given in radians needs
+  converting, with 180/pi. Refer
   to a given or an earlier result by name, never by its value.
 - result: a short new name, following the same rules as quantity names.
 - kind: money, percent, count or measure. percent means the value is written
@@ -187,8 +189,11 @@ def needs_support(chat: str) -> bool:
     return bool(_DISTRESS.search(chat.replace("\u2019", "'")))
 
 
-def split_chat(chat: str, hint: str = "") -> dict:
+def split_chat(chat: str, hint: str = "", seconds: float = 180) -> dict:
     """Ask Claude to read one chat. Returns the filled-in schema as a dict.
+
+    `seconds` covers two tries, because the SDK repeats a failed call once. Hard
+    problems can take Claude most of a minute.
 
     Errors never carry the chat's text, because that could end up in a log.
     """
@@ -196,7 +201,7 @@ def split_chat(chat: str, hint: str = "") -> dict:
     safe = re.sub(r"<(/?)chat>", r"(\1chat)", chat, flags=re.I)
     message = f"<chat>\n{safe}\n</chat>" + (f"\n\n{hint}" if hint else "")
     try:
-        client = anthropic.Anthropic(timeout=25.0, max_retries=1)
+        client = anthropic.Anthropic(timeout=seconds / 2, max_retries=1)
         reply = client.messages.parse(
             model=MODEL,
             max_tokens=16000,
@@ -209,6 +214,8 @@ def split_chat(chat: str, hint: str = "") -> dict:
         raise Stopped("busy") from None
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
         raise Stopped("setup") from None
+    except anthropic.APITimeoutError:
+        raise Stopped("slow") from None
     except anthropic.APIError as error:
         overloaded = getattr(error, "status_code", None) == 529
         raise Stopped("busy" if overloaded else "unavailable") from None

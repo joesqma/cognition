@@ -175,6 +175,22 @@ def test_examples_always_get_new_numbers(example):
             assert answers == solve(problem["steps"], values)
 
 
+@pytest.mark.parametrize("cosine", ["cos(c)", "cos(c*pi/180)", "cos(c * (pi / 180))", "cos(pi/180*c)", "cos((pi/180)*c)"])
+def test_angles_are_not_converted_twice(cosine):
+    p = problem_of("Sides {a} and {b} with a {c} degree angle between them. Third side?",
+                   [("a", 5, "measure"), ("b", 8, "measure"), ("c", 60, "measure")],
+                   [("a**2+b**2", "s", "measure"), (cosine, "k", "measure"),
+                    ("2*a*b*k", "t", "measure"), ("sqrt(s-t)", "x", "measure")], 7)
+    assert verify(p, "Me: sides 5 and 8, 60 degrees\nSI: 7") == (True, "")
+    assert p["steps"][1]["formula"] == "cos(c)"
+
+
+def test_angles_found_with_an_inverse_are_not_converted_twice():
+    p = problem_of("Legs {a} and {b}. Angle opposite the first?", [("a", 5, "measure"), ("b", 5, "measure")],
+                   [("a/b", "r", "measure"), ("atan(r)*180/pi", "x", "measure")], 45)
+    assert verify(p, "Me: legs 5 and 5\nSI: 45 degrees") == (True, "")
+
+
 def test_dollar_signs_only_on_money():
     p = problem_of("Start with ${n} bacteria, sold at ${cost} each. Total?",
                    [("n", 500, "count"), ("cost", 3, "measure")],
@@ -189,6 +205,31 @@ def test_titles_follow_the_new_numbers():
     assert retitle("Find the product x(x - 6)", given, new) == "Find the product x(x - 14)"
     for same in ("Find x^4", "Find 16 plus x", "Find x4", "Find 6.5 more", "Find the root"):
         assert retitle(same, given, new) == same
+
+
+def test_titles_never_show_our_own_names():
+    given = [dict(name="bound", value=3, kind="measure"), dict(name="rate", value=4, kind="measure"),
+             dict(name="exp_k", value=7, kind="measure")]
+    new = dict(bound=5, rate=2, exp_k=8)
+    for title, now, later in [
+            ("Find e^x at x = ln(bound)", "Find e^x at x = ln(3)", "Find e^x at x = ln(5)"),
+            ("Find e^(-rate times ln(bound))", "Find e^(-4 times ln(3))", "Find e^(-2 times ln(5))"),
+            ("Divide by exp_k", "Divide by 7", "Divide by 8"),
+            ("Find e^(ln bound) and 1/rate", "Find e^(ln 3) and 1/4", "Find e^(ln 5) and 1/2"),
+            ("Find 1 divided by rate", "Find 1 divided by 4", "Find 1 divided by 2"), ("Find 2^{rate}", "Find 2^4", "Find 2^2"),
+            *[(t, t, t) for t in ("Find the growth rate", "Find the total (rate included)",
+                                  "Find the flat-rate price", "Find the upper bound")]]:
+        assert retitle(title, given, {q["name"]: q["value"] for q in given}) == now
+        assert retitle(title, given, new) == later
+
+
+def test_new_numbers_avoid_tiny_answers():
+    p = problem_of("Find {b} to the power of -{k}, divided by {k}.", [("b", 3, "measure"), ("k", 4, "measure")],
+                   [("b**(-k)", "p", "measure"), ("p/k", "x", "measure")], 1 / 324)
+    for seed in range(40):
+        _, answers = make_twin(p, random.Random(seed))
+        assert min(answers) >= .001
+    assert show(.000064) == "0.000064" and show(-.00032) == "-0.00032"
 
 
 def test_only_real_fractions_are_shown_as_fractions():
@@ -248,6 +289,17 @@ def test_a_step_made_of_fixed_numbers_still_gets_new_versions():
     twins = make_twins(problem)
     assert len(twins) == 3
     assert all(answers[0] == 90 and answers[1] != 55 for _, answers in twins)
+
+
+def test_a_step_that_is_always_zero_still_gets_new_versions():
+    """Where y = e^x meets y = e^(-kx): always 0, though the formula uses k."""
+    problem = problem_of("Find the area between y = e^x and y = e^(-{k}x), up to x = ln {b}.",
+                         [("k", 4, "measure"), ("b", 3, "measure")],
+                         [("0/(1+k)", "meet", "measure"), ("b**(-k)", "p", "measure"), ("p/k", "q", "measure"),
+                          ("b+q", "top", "measure"), ("1+1/k", "low", "measure"), ("top-low", "x", "measure")], 142 / 81)
+    for seed in range(20):
+        values, answers = make_twin(problem, random.Random(seed))
+        assert answers[0] == 0 and values["k"] != 4 and values["b"] != 3
 
 
 def test_the_final_answer_must_change():

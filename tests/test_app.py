@@ -21,7 +21,7 @@ def model(monkeypatch):
     class Model:
         reply, calls = None, []
 
-        def __call__(self, chat, hint=""):
+        def __call__(self, chat, hint="", seconds=180):
             self.calls.append(hint)
             reply = self.reply.pop(0) if isinstance(self.reply, list) else self.reply
             if isinstance(reply, Exception):
@@ -100,6 +100,23 @@ def test_bad_reading_gets_one_retry(client, model, jacket):
     model.reply = [bad, bad]
     assert split(client, chat + "\nMe: thanks").get_json()["reason"] == "formula"
     assert len(model.calls) == 4      # two tries for each chat
+
+
+def test_a_second_try_only_gets_the_time_left(client, model, jacket, monkeypatch):
+    problem, chat = jacket
+    bad = copy.deepcopy(problem)
+    bad["steps"][0]["formula"] = "price off"
+    given, clock = [], iter([0, 170])
+    replies = iter([bad, problem])
+
+    def slow_model(chat, hint="", seconds=180):
+        given.append(seconds)
+        return next(replies)
+    monkeypatch.setattr(splitter, "split_chat", slow_model)
+    monkeypatch.setattr(server, "time", type("T", (), {"monotonic": staticmethod(lambda: next(clock))}))
+    assert server.read_live(chat)[1]
+    assert given == [180, 60]
+    assert server.READ_SECONDS < 260 < json.loads((server.HERE / "vercel.json").read_text())["functions"]["app.py"]["maxDuration"]
 
 
 @pytest.mark.parametrize("text", [

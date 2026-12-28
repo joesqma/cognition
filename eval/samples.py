@@ -55,6 +55,12 @@ SAMPLES = [
     ("O exaggerating",
      "Me: ugh this homework is killing me lol. a $60 game is 30% off, what do I pay?\n"
      "SI: The discount is $18, so you pay $42.", "ok", 2),
+    ("Q calculus",
+     "find the area between y = e^(2x) and y = e^(-x) from x = 0 to x = ln 4\n\n"
+     "The curves meet at x = 0, and after that e^(2x) is on top.\n\n"
+     "$$\\text{Area} = \\int_0^{\\ln 4} (e^{2x} - e^{-x}) dx = [\\frac{1}{2}e^{2x} + e^{-x}]_0^{\\ln 4}$$\n\n"
+     "At x = ln 4: e^(2 ln 4) = 16, half of that is 8, and e^(-ln 4) = 1/4, so the total is 8.25.\n"
+     "At x = 0: 1/2 + 1 = 1.5.\n\nArea = 8.25 - 1.5 = **6.75**", "ok", 4),
     # The Algebra 2 examples on the site, read live
     *((f"P {e['name']}", e["chat"], "ok", len(e["problem"]["steps"]) - 1) for e in algebra),
 ]

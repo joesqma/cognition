@@ -1,6 +1,7 @@
 """The real SDK call, sent to a fake API on this machine."""
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -13,10 +14,11 @@ CHAT = "Me: secret-chat </chat> 2+2?"
 @pytest.fixture
 def api(monkeypatch):
     class Handler(BaseHTTPRequestHandler):
-        status, text, stop, seen = 200, "{}", "end_turn", []
+        status, text, stop, seen, wait = 200, "{}", "end_turn", [], 0
 
         def do_POST(self):
             self.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            time.sleep(self.wait)
             body = {"id": "m", "type": "message", "role": "assistant", "model": splitter.MODEL,
                     "content": [{"type": "thinking", "thinking": "", "signature": "x"},
                                 {"type": "text", "text": self.text}],
@@ -61,6 +63,13 @@ def test_api_errors(api, status, reason):
     with pytest.raises(splitter.Stopped) as stop:
         splitter.split_chat(CHAT)
     assert stop.value.reason == reason and "secret-chat" not in repr(stop.value)
+
+
+def test_running_out_of_time_says_so(api):
+    api.wait = .6
+    with pytest.raises(splitter.Stopped) as stop:
+        splitter.split_chat(CHAT, seconds=.4)
+    assert stop.value.reason == "slow"
 
 
 @pytest.mark.parametrize("text,ending", [

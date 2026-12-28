@@ -215,6 +215,12 @@ footer p { max-width: 38rem; margin: 0 auto; }
 .label { display: block; margin-bottom: .4rem; font-size: .875rem; font-weight: 550; color: var(--soft); }
 .steps { display: grid; gap: .6rem; margin: .9rem 0 1.4rem; padding: 0; list-style: none; }
 .step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1.2rem; padding: .85rem 1.1rem; }
+.ask, .step { scroll-margin: 1.5rem; }
+/* The problem stays in sight while its steps are being worked out. */
+@media (min-height: 640px) {
+  .stay { position: sticky; top: .6rem; z-index: 2; box-shadow: 0 -1rem 0 1px #fff, 0 .55rem 0 1px #fff; }
+  .stay + .rail { position: sticky; top: 3rem; }      /* slides out of sight behind it */
+}
 .step h3 { flex: 1 1 11rem; transition: color .25s; }
 .step.flagged h3 { color: var(--soft); text-decoration: line-through; }
 .choice { display: flex; gap: .2rem; padding: .2rem; border: 0; border-radius: 9px; background: #f1f0ee; }
