@@ -206,24 +206,150 @@ def _simple_fraction(value, gap=5e-4):
 
 # ------------------------------------------------------- checking the model
 
-_STUDENT = r"me|you|user|student|human"
-_SPEAKER = re.compile(
-    rf"^\s*(?:\*\*)?({_STUDENT}|si|ai|assistant|chatgpt|claude|gemini|bot|tutor|"
-    rf"(?:you|chatgpt|claude|gemini) said)(?:\*\*)?\s*:(?:\*\*)?", re.I | re.M)
+# Names we know. Anyone else is worked out from the shape of the chat.
+_STUDENT = {"me", "you", "user", "student", "human"}
+_CHATBOT = {"ai", "bot", "chatbot", "assistant", "tutor", "chatgpt", "gpt", "claude", "gemini", "copilot", "bard",
+            "grok", "deepseek", "llama", "mistral", "perplexity", "khanmigo", "siri"}
+_CLOCK = re.compile(r"""[\[(]?\s*(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4},?\s*)?(?:[^\W\d]{2})?(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)
+                        \s*(?:[ap]\.?\s?m\b\.?)?\s*[\])]?""", re.I | re.X)
+_NAME = r"""[^\W\d_][^\n:\uff1a=+*/^<>(){}\[\]"?!,;|$%\u00d7\u00f7\u2212\u221a\u2014]{0,31}"""
+_LABEL = re.compile(rf"({_NAME}?)\s*[*_]{{0,2}}\s*[:\uff1a](?!//)[*_]{{0,2}}")
+_HEADINGS = set("""answer total area perimeter volume check work given find note hint solution example problem question
+respuesta total comprobar solucion ejemplo problema pregunta""".split())
 
 
 def _squash(text: str) -> str:
     return re.sub(r"\s+", " ", _plain(text)).strip().lower()
 
 
-def _student_lines(chat: str):
-    """Only what the student wrote, or None if the chat has no speaker names."""
-    marks = list(_SPEAKER.finditer(chat))
-    if not marks:
+def _labels(chat: str) -> list:
+    """Every line that starts with something like a name: (position, name, has
+    a time, comes after a blank line). Names can be "Yo:", "Me (2:14 PM):",
+    "[14:05] Ana:" or "Sam 2:14 PM" on a line of its own."""
+    found, at, blank = [], 0, False
+    for line in chat.splitlines(keepends=True):
+        text = line.strip().lstrip(">#*_-\u2022 \t")
+        name, timed = None, False
+        clock = _CLOCK.search(text[:70])
+        if clock:
+            before = re.split(r"[\u2014|,]|\s-\s", text[:clock.start()])[0].strip(" -*_")
+            after = text[clock.end():].lstrip(" -\u2013\u2014*_")
+            if not before:
+                label = _LABEL.match(after)
+                name = label[1] if label else after if re.fullmatch(_NAME, after) else None
+            elif re.fullmatch(_NAME, before) and (not after or after[0] in ":\uff1a"):
+                name = before
+            timed = name is not None
+        if name is None and (label := _LABEL.match(text)) and not re.match(r"\d:\d", text[label.end(1) - 1:]):
+            name = label[1]
+        if name is None and _side(text) and len(text.split()) == 1:
+            name = text + "\n"                 # "You" or "ChatGPT" alone on a line
+        if name and len(name.split()) <= 5:
+            found.append((at, name.strip(" *_").lower() if name[-1] != "\n" else name.lower(), timed, blank))
+        blank, at = not line.strip(), at + len(line)
+    alone = {_side(name) for _, name, _, _ in found if name[-1] == "\n"}
+    return [(p, n.strip(), t, b) for p, n, t, b in found if n[-1] != "\n" or len(alone) == 2]
+
+
+def _side(name: str) -> str:
+    """Who a name belongs to, if it is one we know."""
+    words = [w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in ("said", "says")]
+    if _CHATBOT & set(words) or words == ["si"]:
+        return "si"
+    return "student" if len(words) == 1 and words[0] in _STUDENT else ""
+
+
+def _stem(name: str) -> str:
+    return re.sub(r"\d+$", "", name).strip()
+
+
+def _turn_taking(names: list, name: str, anchor: set) -> float:
+    """0 to 1: how steadily `name` and `anchor` take turns, if `name` also
+    speaks in most of the gaps between them."""
+    order = [n == name for n in names if n == name or n in anchor]
+    gaps = "".join("x" if x else "a" for x in order).split("a")[1:-1]
+    if gaps and sum(map(bool, gaps)) / len(gaps) < .6:
+        return 0
+    return sum(x != y for x, y in zip(order, order[1:])) / max(len(order) - 1, 1)
+
+
+def _partners(names: list, spaced: dict, anchor: set, least: int) -> list:
+    """Unknown names that take turns with `anchor`. "Step 1" and "Step 2" are a
+    count, and "Area" is a heading, so neither can be a speaker."""
+    stems = [_stem(n) for n in set(names)]
+    found = []
+    for name in dict.fromkeys(names):
+        counted = stems.count(_stem(name)) > 1 and _stem(name) not in map(_stem, anchor)
+        # If the known speaker always follows a blank line, so should this one.
+        placed = spaced[name] or not all(spaced[a] for a in anchor)
+        if (name not in anchor and not _side(name) and not counted and _stem(name) not in _HEADINGS and placed
+                and names.count(name) >= least and _turn_taking(names, name, anchor) >= .6):
+            found.append(name)
+    return found
+
+
+def _speakers(chat: str, labels: list):
+    """({student names}, {chatbot names}), or None when we can't tell."""
+    names = [n for _, n, _, _ in labels]
+    first = names[0]
+    spaced = {n: all(b for p, m, _, b in labels if m == n and p > labels[0][0]) for n in names}
+    students, bots = ({n for n in names if _side(n) == side} for side in ("student", "si"))
+
+    def replier(anchor):
+        """Of those who take turns with `anchor`, whoever answers it most directly."""
+        after = lambda name: sum(x in anchor and y == name for x, y in zip(names, names[1:]))
+        return max(_partners(names, spaced, anchor, 2), default=None,
+                   key=lambda name: (_turn_taking(names, name, anchor), after(name)))
+
+    if students and not bots and {"me", "you"} <= students:
+        students, bots = {"me"}, {"you"}           # someone who calls the chatbot "you"
+    elif bots and not students:
+        # Whoever opens the chat, or else the first to take turns with the chatbot.
+        opens = first not in bots and (sum(n in bots for n in names) == 1
+                                       or names.count(first) > 1 and _turn_taking(names, first, bots) >= .6)
+        students = {first} if opens else set(_partners(names, spaced, bots, 1)[:1])
+    elif students:
+        bots = bots or {replier(students)} - {None}
+    elif names.count(first) > 1 and not chat[:labels[0][0]].strip() and (partner := replier({first})):
+        # Two names we don't know. Students usually go first and write less.
+        sizes = {first: [], partner: []}
+        marks = [(p, n) for p, n, _, _ in labels if n in sizes]
+        for (start, name), (end, _) in zip(marks, marks[1:] + [(len(chat), "")]):
+            sizes[name].append(end - start)
+        mine, theirs = sizes[first][1:], sizes[partner]
+        if sum(mine) / len(mine) < sum(theirs) / len(theirs):
+            students, bots = {first}, {partner}
+    return (students, bots) if students and bots else None
+
+
+def _turns(chat: str):
+    """The chat as [(who, text)], or None if it has no speakers we can tell
+    apart. `who` is "" for anything before the first name."""
+    labels = _labels(chat)
+    timed = [label for label in labels if label[2]]
+    if len({n for _, n, _, _ in timed}) > 1 and not any(_side(n) and not t for _, n, t, _ in labels):
+        labels = timed                             # only real messages have a time
+    found = _speakers(chat, labels) if labels else None
+    if not found:
         return None
-    ends = [m.start() for m in marks[1:]] + [len(chat)]
-    return "\n".join(chat[m.end():end] for m, end in zip(marks, ends)
-                     if re.fullmatch(rf"(?:{_STUDENT})(?: said)?", m[1], re.I))
+    students, bots = found
+    marks = [(p, "student" if n in students else "si") for p, n, _, _ in labels if n in students | bots]
+    ends = [p for p, _ in marks[1:]] + [len(chat)]
+    return [("", chat[:marks[0][0]])] + [(who, chat[p:end]) for (p, who), end in zip(marks, ends)]
+
+
+def _chatbot_wrote(quote: str, turns: list) -> bool:
+    """Whether the chatbot was the first to write this."""
+    bare = re.fullmatch(r"[-$]?[\d.,]+%?", quote)
+    whole_words = (r"(?<![\w.])" if quote[0].isalnum() else "") + re.escape(quote) + (r"(?!\w|\.\d)" if quote[-1].isalnum() else "")
+    for who, text in turns:
+        text = _squash(text)
+        if who != "si" and re.search(whole_words, text):
+            return False
+        # A number on its own only counts as the chatbot's if it was a result.
+        if who == "si" and re.search((r"[=\u2248]\s*[*$]*" if bare else "") + whole_words, text):
+            return True
+    return not any(who != "si" and quote in _squash(text) for who, text in turns)
 
 
 def _has(number: float, numbers: list) -> bool:
@@ -315,13 +441,12 @@ def verify(problem: dict, chat: str) -> tuple:
         return False, "answer"
 
     _drop_stray_dollars(problem, chat)
-    everything, student = _squash(chat), _student_lines(chat)
+    everything, turns = _squash(chat), _turns(chat)
     for step in steps:
         quote = _squash(step["evidence"])
         if not quote or quote not in everything:
             step["done_by"], step["evidence"] = "unclear", ""
-        elif (step["done_by"] == "student" and student is not None
-                and quote not in _squash(student)):
+        elif step["done_by"] == "student" and turns and _chatbot_wrote(quote, turns):
             step["done_by"] = "unclear"
     return True, ""
 
