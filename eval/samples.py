@@ -1,9 +1,10 @@
-"""Fifteen sample chats, each read twice. Run: .venv/bin/python eval/samples.py"""
+"""Twenty-one sample chats, each read twice. Run: .venv/bin/python eval/samples.py"""
 import json
 
 from common import ROOT, each, read, result, stop_if_not_ready
 
-examples = json.loads((ROOT / "examples.json").read_text())
+examples = json.loads((ROOT / "tests" / "basic.json").read_text())
+algebra = json.loads((ROOT / "examples.json").read_text())
 SAMPLES = [
     ("A solve this", examples[0]["chat"], "ok", ["si"] * 4),
     ("B hints", examples[1]["chat"], "ok", ["student", "si"]),
@@ -54,6 +55,8 @@ SAMPLES = [
     ("O exaggerating",
      "Me: ugh this homework is killing me lol. a $60 game is 30% off, what do I pay?\n"
      "SI: The discount is $18, so you pay $42.", "ok", 2),
+    # The Algebra 2 examples on the site, read live
+    *((f"P {e['name']}", e["chat"], "ok", len(e["problem"]["steps"]) - 1) for e in algebra),
 ]
 
 if __name__ == "__main__":

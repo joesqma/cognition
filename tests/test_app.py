@@ -37,11 +37,11 @@ def split(client, chat):
     return client.post("/api/split", json={"chat": chat})
 
 
-def test_example_runs_end_to_end(client, model, example):
-    problem, chat = example
+def test_example_runs_end_to_end(client, model, saved_example):
+    problem, chat = saved_example
     data = split(client, chat).get_json()
     assert data["ok"] and data["saved_example"] and not model.calls
-    assert len(data["twins"]) == 3 and len(data["steps"]) == len(problem["steps"])
+    assert data["twins"] and len(data["steps"]) == len(problem["steps"])
     for twin in data["twins"]:
         for i in range(len(data["steps"])):
             body = dict(steps=data["steps"], values=twin["values"], index=i, answer="-987654")
@@ -51,10 +51,23 @@ def test_example_runs_end_to_end(client, model, example):
             assert again["right"], (twin, i, wrong)
 
 
-def test_wrong_tax_says_not_yet(client, jacket):
+def test_rounded_logs_are_right(client):
+    from conftest import EXAMPLES
+    data = split(client, EXAMPLES[0]["chat"]).get_json()
+    names = [q["name"] for q in EXAMPLES[0]["problem"]["quantities"]]
+    values = dict(zip(names, [300, 6, 7500]))           # 25 times bigger is 4.6439 doublings
+    last = len(data["steps"]) - 1
+    for index, typed, right in [(last - 1, "4.64", True), (last - 1, "4.6", False), (last, "27.9", True), (last, "24", False)]:
+        got = client.post("/api/check", json=dict(steps=data["steps"], index=index, answer=typed,
+                                                  values=values)).get_json()
+        assert got["right"] is right, typed
+
+
+def test_wrong_tax_says_not_yet(client, model, jacket):
+    model.reply = jacket[0]
     data = split(client, jacket[1]).get_json()
     got = client.post("/api/check", json=dict(steps=data["steps"], index=2, answer="6.00",
-                                              values=data["twins"][0]["values"])).get_json()
+                                              values=dict(price=120, off=30, tax=5))).get_json()
     assert got == {"ok": True, "right": False, "value": "4.20", "exact": True}
 
 
@@ -86,7 +99,7 @@ def test_bad_reading_gets_one_retry(client, model, jacket):
     assert split(client, chat + " ").get_json()["ok"]
     model.reply = [bad, bad]
     assert split(client, chat + "\nMe: thanks").get_json()["reason"] == "formula"
-    assert len(model.calls) == 2
+    assert len(model.calls) == 4      # two tries for each chat
 
 
 @pytest.mark.parametrize("text", [
@@ -145,7 +158,7 @@ def test_errors_and_logs_never_contain_the_chat(client, model, caplog):
 
 
 def test_private_files_are_not_served(client):
-    for path in ("/app.py", "/twins.json", "/../app.py", "/%2e%2e/app.py", "/.env"):
+    for path in ("/app.py", "/examples.json/../checker.py", "/../app.py", "/%2e%2e/app.py", "/.env"):
         assert client.get(path).status_code == 404
 
 

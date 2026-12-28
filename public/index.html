@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cognition: know it, or just followed it?</title>
-  <meta name="description" content="Paste a finished math homework chat and find out which steps you can do on your own.">
+  <meta name="description" content="Did a chatbot help you solve a math problem? Paste the chat and find out which steps you can do yourself.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
@@ -14,16 +14,21 @@
 <body>
   <header class="top">
     <button class="brand" id="home" type="button" aria-label="Cognition, home">
-      <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
         <g fill="none" stroke-width="5" stroke-linecap="round">
           <path stroke="currentColor" d="M18.5 4.7a11.5 11.5 0 0 1 8.8 8.8M27.3 18.5a11.5 11.5 0 0 1-8.8 8.8M13.5 27.3a11.5 11.5 0 0 1-8.8-8.8"/>
           <path class="brand-gap" d="M4.7 13.5a11.5 11.5 0 0 1 8.8-8.8"/>
         </g>
       </svg>
-      Cognition
+      <span>Cognition</span>
     </button>
-    <ol class="stages" id="stages" hidden aria-label="Progress"></ol>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="/" data-place="intro">Home</a>
+      <a href="/#about" data-place="about">About</a>
+      <a class="go" href="/#check" data-place="check">Analyze<span class="wide">&nbsp;a chat</span></a>
+    </nav>
   </header>
+  <ol class="stages" id="stages" hidden aria-label="Your progress"></ol>
   <main id="main"></main>
   <p class="sr" id="live" role="status" aria-live="polite"></p>
   <footer>

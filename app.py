@@ -18,7 +18,8 @@ load_dotenv(HERE / ".env")   # local only; Vercel sets its own variables
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 40 * 1024
 
-# The example chats were read in advance, so trying one is instant and free.
+# Real readings of the example chats, saved by eval/save_examples.py, so trying
+# one is instant and free.
 EXAMPLES = {e["chat"].strip(): e["problem"]
             for e in json.loads((HERE / "examples.json").read_text())}
 
@@ -66,11 +67,7 @@ def split():
 
     example = EXAMPLES.get(chat.strip())
     try:
-        problem = json.loads(json.dumps(example)) if example else splitter.split_chat(chat)
-        ok, reason = _judge(problem, chat)
-        if not ok and reason in RETRY_HINTS and not example:
-            problem = splitter.split_chat(chat, RETRY_HINTS[reason])
-            ok, reason = _judge(problem, chat)
+        problem, ok, reason = read_saved(example, chat) if example else read_live(chat)
     except splitter.Stopped as stop:
         return stopped(stop.reason)
     if not ok:
@@ -87,9 +84,26 @@ def split():
         original=checker.fill(problem["template"], quantities, original),
         steps=problem["steps"],
         twins=[{"values": values,
+                "titles": [checker.retitle(s["title"], quantities, values) for s in problem["steps"]],
                 "text": checker.fill(problem["template"], quantities, values)}
                for values, _ in twins],
     )
+
+
+def read_live(chat):
+    """Claude reads the chat, with one more go if the reading is malformed."""
+    problem = splitter.split_chat(chat)
+    ok, reason = _judge(problem, chat)
+    if not ok and reason in RETRY_HINTS:
+        problem = splitter.split_chat(chat, RETRY_HINTS[reason])
+        ok, reason = _judge(problem, chat)
+    return problem, ok, reason
+
+
+def read_saved(example, chat):
+    """A saved reading goes through the same checks as a new one."""
+    problem = json.loads(json.dumps(example))
+    return problem, *_judge(problem, chat)
 
 
 def _judge(problem, chat):

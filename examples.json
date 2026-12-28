@@ -1,222 +1,461 @@
 [
  {
-  "name": "Discount and tax",
-  "chat": "Me: Solve this: an $80 jacket is 25% off, then 6% tax is added. What is the final price?\nSI: The discount is $20, so the sale price is $60. Tax is $3.60. The final price is $63.60.",
+  "name": "Exponential growth",
+  "chat": "Me: A culture starts with 500 bacteria and doubles every 4 hours. How long until there are 12,000 bacteria?\nSI: It has to grow to 12,000 / 500 = 24 times its starting size. Solve 2ⁿ = 24 to get n = log(24) / log(2) ≈ 4.585 doublings. Each doubling takes 4 hours, so that's 4.585 × 4 ≈ 18.34 hours.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
   "problem": {
    "status": "ok",
-   "template": "A ${price} jacket is {off}% off, then {tax}% tax is added. What is the final price?",
+   "template": "A culture starts with ${start_count} bacteria and doubles every ${doubling_hours} hours. How long until there are ${target_count} bacteria?",
    "quantities": [
     {
-     "name": "price",
-     "value": 80,
-     "kind": "money"
-    },
-    {
-     "name": "off",
-     "value": 25,
-     "kind": "percent"
-    },
-    {
-     "name": "tax",
-     "value": 6,
-     "kind": "percent"
-    }
-   ],
-   "steps": [
-    {
-     "title": "Find the discount",
-     "formula": "price*off/100",
-     "result": "discount",
-     "kind": "money",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "The discount is $20"
-    },
-    {
-     "title": "Find the sale price",
-     "formula": "price-discount",
-     "result": "sale",
-     "kind": "money",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "so the sale price is $60"
-    },
-    {
-     "title": "Find the tax",
-     "formula": "sale*tax/100",
-     "result": "tax_due",
-     "kind": "money",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "Tax is $3.60"
-    },
-    {
-     "title": "Find the final price",
-     "formula": "sale+tax_due",
-     "result": "total",
-     "kind": "money",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "The final price is $63.60"
-    }
-   ],
-   "chat_answer": 63.6
-  }
- },
- {
-  "name": "Linear equation",
-  "chat": "Me: Can I get a hint for 3x + 7 = 31? Don't tell me the answer.\nSI: What could you do to both sides to remove the 7?\nMe: subtract 7, so 3x = 24\nSI: Yes. What's next?\nMe: idk how to get x alone\nSI: Divide both sides by 3. That gives x = 8.",
-  "problem": {
-   "status": "ok",
-   "template": "Solve for x: {a}x + {b} = {c}",
-   "quantities": [
-    {
-     "name": "a",
-     "value": 3,
-     "kind": "measure"
-    },
-    {
-     "name": "b",
-     "value": 7,
-     "kind": "measure"
-    },
-    {
-     "name": "c",
-     "value": 31,
-     "kind": "measure"
-    }
-   ],
-   "steps": [
-    {
-     "title": "Find the value of the x term",
-     "formula": "c-b",
-     "result": "u",
-     "kind": "measure",
-     "unit": "",
-     "done_by": "student",
-     "evidence": "subtract 7, so 3x = 24"
-    },
-    {
-     "title": "Find x",
-     "formula": "u/a",
-     "result": "x",
-     "kind": "measure",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "Divide both sides by 3. That gives x = 8."
-    }
-   ],
-   "chat_answer": 8
-  }
- },
- {
-  "name": "Right triangle",
-  "chat": "Me: Right triangle, legs 6 and 8, find the hypotenuse. I did 36 + 64 = 100, then 100 / 2 = 50. Is it 50?\nSI: Your squares are right, but take the square root of 100 instead of half. The hypotenuse is 10.",
-  "problem": {
-   "status": "ok",
-   "template": "A right triangle has legs of length {a} and {b}. How long is the hypotenuse?",
-   "quantities": [
-    {
-     "name": "a",
-     "value": 6,
-     "kind": "measure"
-    },
-    {
-     "name": "b",
-     "value": 8,
-     "kind": "measure"
-    }
-   ],
-   "steps": [
-    {
-     "title": "Add the squares of the legs",
-     "formula": "a**2+b**2",
-     "result": "s",
-     "kind": "measure",
-     "unit": "",
-     "done_by": "student",
-     "evidence": "36 + 64 = 100"
-    },
-    {
-     "title": "Find the hypotenuse",
-     "formula": "sqrt(s)",
-     "result": "h",
-     "kind": "measure",
-     "unit": "",
-     "done_by": "si",
-     "evidence": "take the square root of 100 instead of half"
-    }
-   ],
-   "chat_answer": 10
-  }
- },
- {
-  "name": "Theater tickets",
-  "chat": "Me: A theater sold 50 tickets for $340 in all. Adult tickets cost $8 and child tickets cost $5. How many adult tickets were sold? I think if they were all child tickets it would be 5 x 50 = $250\nSI: Great start. The extra money is $340 - $250 = $90. Each adult ticket adds $8 - $5 = $3 more, so there were 90 / 3 = 30 adult tickets.",
-  "problem": {
-   "status": "ok",
-   "template": "A theater sold {n} tickets for ${total} in all. Adult tickets cost ${adult} and child tickets cost ${child}. How many adult tickets were sold?",
-   "quantities": [
-    {
-     "name": "n",
-     "value": 50,
+     "name": "start_count",
+     "value": 500.0,
      "kind": "count"
     },
     {
-     "name": "total",
-     "value": 340,
-     "kind": "money"
+     "name": "doubling_hours",
+     "value": 4.0,
+     "kind": "measure"
     },
     {
-     "name": "adult",
-     "value": 8,
-     "kind": "money"
-    },
-    {
-     "name": "child",
-     "value": 5,
-     "kind": "money"
+     "name": "target_count",
+     "value": 12000.0,
+     "kind": "count"
     }
    ],
    "steps": [
     {
-     "title": "Find the total if every ticket were a child ticket",
-     "formula": "child*n",
-     "result": "all_child",
-     "kind": "money",
-     "unit": "",
-     "done_by": "student",
-     "evidence": "if they were all child tickets it would be 5 x 50 = $250"
-    },
-    {
-     "title": "Find the extra money",
-     "formula": "total-all_child",
-     "result": "extra",
-     "kind": "money",
+     "title": "Find how many times the culture must multiply its starting size",
+     "formula": "target_count/start_count",
+     "result": "growth_factor",
+     "kind": "measure",
      "unit": "",
      "done_by": "si",
-     "evidence": "The extra money is $340 - $250 = $90"
+     "evidence": "It has to grow to 12,000 / 500 = 24 times its starting size."
     },
     {
-     "title": "Find how much more an adult ticket costs",
-     "formula": "adult-child",
-     "result": "gap",
-     "kind": "money",
-     "unit": "",
+     "title": "Find how many doublings give that growth factor",
+     "formula": "log(growth_factor)/log(2)",
+     "result": "doublings",
+     "kind": "measure",
+     "unit": "doublings",
      "done_by": "si",
-     "evidence": "Each adult ticket adds $8 - $5 = $3 more"
+     "evidence": "Solve 2ⁿ = 24 to get n = log(24) / log(2) ≈ 4.585 doublings."
     },
     {
-     "title": "Find the number of adult tickets",
-     "formula": "extra/gap",
-     "result": "adults",
-     "kind": "count",
-     "unit": "tickets",
+     "title": "Find the time in hours for those doublings",
+     "formula": "doublings*doubling_hours",
+     "result": "hours_needed",
+     "kind": "measure",
+     "unit": "hours",
      "done_by": "si",
-     "evidence": "so there were 90 / 3 = 30 adult tickets"
+     "evidence": "Each doubling takes 4 hours, so that's 4.585 × 4 ≈ 18.34 hours."
     }
    ],
-   "chat_answer": 30
+   "chat_answer": 18.34
+  }
+ },
+ {
+  "name": "Completing the square",
+  "chat": "Me: Find the minimum value of f(x) = 2x² − 12x + 23 by completing the square. I factored out the 2 to get 2(x² − 6x) + 23, and half of 6 is 3.\nSI: Good. What do you get when you square that 3?\nMe: 3² = 9\nSI: Right. Adding 9 inside the parentheses really adds 2 × 9 = 18, so subtract 18 outside. That leaves 23 − 18 = 5, so f(x) = 2(x − 3)² + 5. The minimum value is 5.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
+  "problem": {
+   "status": "ok",
+   "template": "Find the minimum value of f(x) = {lead_coef}x² − {lin_coef}x + {const_term} by completing the square.",
+   "quantities": [
+    {
+     "name": "lead_coef",
+     "value": 2.0,
+     "kind": "measure"
+    },
+    {
+     "name": "lin_coef",
+     "value": 12.0,
+     "kind": "measure"
+    },
+    {
+     "name": "const_term",
+     "value": 23.0,
+     "kind": "measure"
+    }
+   ],
+   "steps": [
+    {
+     "title": "Find the x coefficient inside the brackets after factoring out the leading coefficient",
+     "formula": "lin_coef/lead_coef",
+     "result": "inner_coef",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "I factored out the 2 to get 2(x² − 6x) + 23, and half of 6 is 3."
+    },
+    {
+     "title": "Find half of that inside coefficient",
+     "formula": "inner_coef/2",
+     "result": "half_coef",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "and half of 6 is 3."
+    },
+    {
+     "title": "Square that half",
+     "formula": "half_coef**2",
+     "result": "sq_half",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "3² = 9"
+    },
+    {
+     "title": "Find how much the squared term adds once multiplied by the leading coefficient",
+     "formula": "lead_coef*sq_half",
+     "result": "added_amt",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "Adding 9 inside the parentheses really adds 2 × 9 = 18, so subtract 18 outside."
+    },
+    {
+     "title": "Find the minimum value by subtracting that amount from the constant",
+     "formula": "const_term-added_amt",
+     "result": "min_value",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "That leaves 23 − 18 = 5"
+    }
+   ],
+   "chat_answer": 5.0
+  }
+ },
+ {
+  "name": "Logarithms",
+  "chat": "Me: Solve log₂(x) + log₂(x − 6) = 4. I combined them into log₂(x(x − 6)) = 4, so is x(x − 6) = 2 × 4 = 8?\nSI: Combining them was right. To undo the log, use a power: x(x − 6) = 2⁴ = 16. That gives x² − 6x − 16 = 0. Try the quadratic formula.\nMe: ok, under the root I get 36 + 64 = 100, and √100 = 10\nSI: Yes. So x = (6 + 10) / 2 = 8. The other root is −2, but you can't take the log of a negative number, so x = 8.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
+  "problem": {
+   "status": "ok",
+   "template": "Solve log base {base} of x plus log base {base} of (x - {offset}) = {target}. What is x?",
+   "quantities": [
+    {
+     "name": "base",
+     "value": 2.0,
+     "kind": "measure"
+    },
+    {
+     "name": "offset",
+     "value": 6.0,
+     "kind": "measure"
+    },
+    {
+     "name": "target",
+     "value": 4.0,
+     "kind": "measure"
+    }
+   ],
+   "steps": [
+    {
+     "title": "Find the product x(x - 6) by undoing the log",
+     "formula": "base**target",
+     "result": "prod",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "x(x − 6) = 2⁴ = 16"
+    },
+    {
+     "title": "Find the square of the number subtracted from x",
+     "formula": "offset**2",
+     "result": "sq_off",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "ok, under the root I get 36 + 64 = 100, and √100 = 10"
+    },
+    {
+     "title": "Find four times the product",
+     "formula": "4*prod",
+     "result": "four_prod",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "ok, under the root I get 36 + 64 = 100, and √100 = 10"
+    },
+    {
+     "title": "Find the sum under the square root",
+     "formula": "sq_off + four_prod",
+     "result": "disc",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "ok, under the root I get 36 + 64 = 100, and √100 = 10"
+    },
+    {
+     "title": "Find the square root of that sum",
+     "formula": "sqrt(disc)",
+     "result": "root",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "and √100 = 10"
+    },
+    {
+     "title": "Find the larger solution for x",
+     "formula": "(offset + root)/2",
+     "result": "x_answer",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "Yes. So x = (6 + 10) / 2 = 8."
+    }
+   ],
+   "chat_answer": 8.0
+  }
+ },
+ {
+  "name": "Geometric series",
+  "chat": "Me: A geometric series has a first term of 5 and a common ratio of 3. What is the sum of the first 6 terms? I know 3⁶ = 729, but I forgot the formula.\nSI: It's S = a(rⁿ − 1) / (r − 1). Start with the top: 729 − 1 = 728, and 5 × 728 = 3,640.\nMe: the bottom is 3 − 1 = 2, so 3640 / 2 = 1820\nSI: Yes, the sum is 1,820.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
+  "problem": {
+   "status": "ok",
+   "template": "A geometric series has a first term of {first} and a common ratio of {ratio}. What is the sum of the first {terms} terms?",
+   "quantities": [
+    {
+     "name": "first",
+     "value": 5.0,
+     "kind": "measure"
+    },
+    {
+     "name": "ratio",
+     "value": 3.0,
+     "kind": "measure"
+    },
+    {
+     "name": "terms",
+     "value": 6.0,
+     "kind": "count"
+    }
+   ],
+   "steps": [
+    {
+     "title": "Find the ratio raised to the power of the number of terms",
+     "formula": "ratio**terms",
+     "result": "power",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "I know 3⁶ = 729, but I forgot the formula."
+    },
+    {
+     "title": "Subtract 1 from that power",
+     "formula": "power-1",
+     "result": "top",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "Start with the top: 729 − 1 = 728"
+    },
+    {
+     "title": "Multiply the first term by the result from the previous step",
+     "formula": "first*top",
+     "result": "numerator",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "5 × 728 = 3,640"
+    },
+    {
+     "title": "Find the ratio minus 1",
+     "formula": "ratio-1",
+     "result": "bottom",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "the bottom is 3 − 1 = 2"
+    },
+    {
+     "title": "Divide the numerator by the bottom to get the sum",
+     "formula": "numerator/bottom",
+     "result": "total",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "3640 / 2 = 1820"
+    }
+   ],
+   "chat_answer": 1820.0
+  }
+ },
+ {
+  "name": "Law of cosines",
+  "chat": "Me: Two sides of a triangle are 5 and 8, and the angle between them is 60°. How long is the third side? I did 25 + 64 = 89, so is it √89?\nSI: That would work if the angle were 90°. Here, use the law of cosines and take away 2 × 5 × 8 × cos(60°) = 40. Then 89 − 40 = 49, and √49 = 7. The third side is 7.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
+  "problem": {
+   "status": "ok",
+   "template": "Two sides of a triangle are {side_a} and {side_b}, and the angle between them is {angle}°. How long is the third side?",
+   "quantities": [
+    {
+     "name": "side_a",
+     "value": 5.0,
+     "kind": "measure"
+    },
+    {
+     "name": "side_b",
+     "value": 8.0,
+     "kind": "measure"
+    },
+    {
+     "name": "angle",
+     "value": 60.0,
+     "kind": "measure"
+    }
+   ],
+   "steps": [
+    {
+     "title": "Find the sum of the squares of the two sides",
+     "formula": "side_a**2 + side_b**2",
+     "result": "sum_sq",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "I did 25 + 64 = 89"
+    },
+    {
+     "title": "Find the product of the two sides",
+     "formula": "side_a*side_b",
+     "result": "prod_ab",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "unclear",
+     "evidence": ""
+    },
+    {
+     "title": "Find the cosine of the angle between them",
+     "formula": "cos(angle)",
+     "result": "cos_angle",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "2 × 5 × 8 × cos(60°) = 40"
+    },
+    {
+     "title": "Find twice the product of the two sides",
+     "formula": "2*prod_ab",
+     "result": "twice_prod",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "unclear",
+     "evidence": ""
+    },
+    {
+     "title": "Find the cross term using the cosine",
+     "formula": "twice_prod*cos_angle",
+     "result": "cross_term",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "2 × 5 × 8 × cos(60°) = 40"
+    },
+    {
+     "title": "Subtract the cross term from the sum of the squares",
+     "formula": "sum_sq - cross_term",
+     "result": "diff",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "Then 89 − 40 = 49"
+    },
+    {
+     "title": "Find the length of the third side",
+     "formula": "sqrt(diff)",
+     "result": "third_side",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "√49 = 7. The third side is 7."
+    }
+   ],
+   "chat_answer": 7.0
+  }
+ },
+ {
+  "name": "Factor theorem",
+  "chat": "Me: x − 2 is a factor of x³ + kx² − 5x + 6. Can I get a hint for finding k?\nSI: If x − 2 is a factor, the polynomial equals 0 when x = 2. Plug in 2 and see what you get.\nMe: 2³ = 8 and 5 × 2 = 10\nSI: Good. So 8 + 4k − 10 + 6 = 0. What do the numbers without k add up to?\nMe: 8 − 10 + 6 = 4\nSI: Yes. The k term is 2² = 4 times k, so 4k + 4 = 0 and k = −1.",
+  "read_by": "claude-haiku-5-5",
+  "read_on": "2026-12-28",
+  "problem": {
+   "status": "ok",
+   "template": "x − {root} is a factor of x^3 + kx^2 − {coef_x}x + {const}. Find the value of k.",
+   "quantities": [
+    {
+     "name": "root",
+     "value": 2.0,
+     "kind": "measure"
+    },
+    {
+     "name": "coef_x",
+     "value": 5.0,
+     "kind": "measure"
+    },
+    {
+     "name": "const",
+     "value": 6.0,
+     "kind": "measure"
+    }
+   ],
+   "steps": [
+    {
+     "title": "Find the cube of the root",
+     "formula": "root**3",
+     "result": "cube",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "2³ = 8"
+    },
+    {
+     "title": "Find the product of the x coefficient and the root",
+     "formula": "coef_x*root",
+     "result": "xterm",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "5 × 2 = 10"
+    },
+    {
+     "title": "Find the square of the root",
+     "formula": "root**2",
+     "result": "sq",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "The k term is 2² = 4 times k"
+    },
+    {
+     "title": "Find the sum of the terms without k",
+     "formula": "cube-xterm+const",
+     "result": "constsum",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "student",
+     "evidence": "8 − 10 + 6 = 4"
+    },
+    {
+     "title": "Find the value of k",
+     "formula": "-constsum/sq",
+     "result": "kval",
+     "kind": "measure",
+     "unit": "",
+     "done_by": "si",
+     "evidence": "so 4k + 4 = 0 and k = −1"
+    }
+   ],
+   "chat_answer": -1.0
   }
  }
 ]

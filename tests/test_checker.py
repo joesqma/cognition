@@ -4,7 +4,7 @@ import random
 import pytest
 
 from checker import (MathError, close, evaluate, fill, make_twin, make_twins, numbers_in,
-                     parse_answer, saved_twins, show, solve, verify)
+                     parse_answer, retitle, show, solve, verify)
 
 
 def test_jacket(jacket):
@@ -156,8 +156,8 @@ def test_100_random_jacket_twins(jacket):
 
 
 def test_ticket_stories_stay_possible():
-    from conftest import EXAMPLES
-    problem = EXAMPLES[3]["problem"]
+    from conftest import BASIC
+    problem = BASIC[3]["problem"]
     for seed in range(60):
         twin = make_twin(problem, random.Random(seed))
         if twin:
@@ -166,10 +166,33 @@ def test_ticket_stories_stay_possible():
             assert values["adult"] > values["child"]
 
 
-def test_saved_twins_all_valid(example):
-    twins = saved_twins(example[0])
-    assert len(twins) == 3
-    assert len(make_twins(example[0])) == 3
+def test_examples_always_get_new_numbers(example):
+    problem = example[0]
+    for _ in range(8):
+        twins = make_twins(problem)
+        assert twins
+        for values, answers in twins:
+            assert answers == solve(problem["steps"], values)
+
+
+def test_dollar_signs_only_on_money():
+    p = problem_of("Start with ${n} bacteria, sold at ${cost} each. Total?",
+                   [("n", 500, "count"), ("cost", 3, "measure")],
+                   [("n*cost", "t", "measure"), ("t+0", "u", "measure")], 1500)
+    assert verify(p, "Me: 500 bacteria at $3 each? SI: 1500")[0]
+    assert p["template"] == "Start with {n} bacteria, sold at ${cost} each. Total?"
+
+
+def test_titles_follow_the_new_numbers():
+    given = [dict(name="shift", value=6, kind="measure"), dict(name="right", value=4, kind="measure")]
+    new = dict(shift=14, right=5)
+    assert retitle("Find the product x(x - 6)", given, new) == "Find the product x(x - 14)"
+    for same in ("Find x^4", "Find 16 plus x", "Find x4", "Find 6.5 more", "Find the root"):
+        assert retitle(same, given, new) == same
+
+
+def test_only_real_fractions_are_shown_as_fractions():
+    assert [show(v) for v in (5.7004397, 1 / 3, 0.333333, 5 / 6)] == ["5.7004", "1/3", "1/3", "5/6"]
 
 
 TYPES = {

@@ -4,13 +4,11 @@ Formulas come from pasted text, so they are read with `ast` and a short
 allow-list. Nothing here ever calls eval().
 """
 import ast
-import json
 import math
 import operator
 import random
 import re
 from fractions import Fraction
-from pathlib import Path
 
 
 class MathError(ValueError):
@@ -191,17 +189,18 @@ def show(value: float, kind: str = "measure") -> str:
         return f"{value:,.0f}" if whole(value) else f"{value:,.2f}"
     if whole(value):
         return f"{value:.0f}" if abs(value) < 10000 else f"{value:,.0f}"
-    if fraction := _simple_fraction(value):
+    if fraction := _simple_fraction(value, 2e-6):
         return f"{fraction.numerator}/{fraction.denominator}"
     return f"{value:.4f}".rstrip("0") if abs(value) >= 1 else f"{value:.4g}"
 
 
-def _simple_fraction(value):
-    """1/3 or 5/6, but not 0.25, which reads fine as a decimal."""
+def _simple_fraction(value, gap=5e-4):
+    """1/3 or 5/6, but not 0.25, which reads fine as a decimal. `gap` allows for
+    a fraction that was rounded, such as 0.333333."""
     if clean_cents(value) or abs(value * 1000 - round(value * 1000)) < 1e-7:
         return None
     fraction = Fraction(value).limit_denominator(12)
-    return fraction if abs(float(fraction) - value) < 5e-4 and abs(value) < 10 else None
+    return fraction if abs(float(fraction) - value) < gap and abs(value) < 10 else None
 
 
 # ------------------------------------------------------- checking the model
@@ -261,6 +260,15 @@ def _same_answer(chat_answer: float, right: float, kind: str) -> bool:
     return gap <= unit / 2 + 1e-9 or (places >= 3 and gap < unit)
 
 
+def _drop_stray_dollars(problem: dict, chat: str):
+    """Claude sometimes writes "${count} bacteria". Keep the dollar sign only
+    for money, or where the chat has one in front of that number."""
+    priced = [float(n.replace(",", "")) for n in re.findall(rf"\$\s*({_NUMBER})", chat)]
+    for q in problem["quantities"]:
+        if q["kind"] != "money" and abs(q["value"]) not in priced:
+            problem["template"] = problem["template"].replace("${%s}" % q["name"], "{%s}" % q["name"])
+
+
 def verify(problem: dict, chat: str) -> tuple:
     """(True, "") or (False, reason). Quotes that aren't in the chat lose
     their label, but don't stop the quiz."""
@@ -293,6 +301,7 @@ def verify(problem: dict, chat: str) -> tuple:
     if not _same_answer(problem["chat_answer"], answers[-1], steps[-1]["kind"]):
         return False, "answer"
 
+    _drop_stray_dollars(problem, chat)
     everything, student = _squash(chat), _student_lines(chat)
     for step in steps:
         quote = _squash(step["evidence"])
@@ -305,9 +314,6 @@ def verify(problem: dict, chat: str) -> tuple:
 
 
 # ------------------------------------------------------------- twin problems
-
-TWINS_FILE = Path(__file__).with_name("twins.json")
-
 
 def _new_number(q: dict, rng) -> float:
     old, size = q["value"], abs(q["value"])
@@ -390,26 +396,9 @@ def make_twin(problem: dict, rng=random, tries: int = 6000):
     return None
 
 
-def saved_twins(problem: dict) -> list:
-    """Hand-checked twins for the example problems."""
-    mine = {q["value"]: q["name"] for q in problem["quantities"]}
-    old = solve(problem["steps"], {name: value for value, name in mine.items()}) \
-        if len(mine) == len(problem["quantities"]) else None
-    for entry in json.loads(TWINS_FILE.read_text()):
-        if old and set(entry["original"]) == set(mine) and abs(old[-1] - entry["answer"]) < 1e-6:
-            found = []
-            for numbers in entry["twins"]:
-                values = {mine[o]: float(n) for o, n in zip(entry["original"], numbers)}
-                answers = solve(problem["steps"], values)
-                if _twin_ok(problem, values, answers, old, tidy=False):
-                    found.append((values, answers))
-            return found
-    return []
-
-
 def make_twins(problem: dict, count: int = 3) -> list:
-    """Up to `count` different twins, hand-checked ones first."""
-    twins = saved_twins(problem)[:count]
+    """Up to `count` different twins."""
+    twins = []
     for _ in range(count * 3):
         if len(twins) >= count:
             break
@@ -421,14 +410,29 @@ def make_twins(problem: dict, count: int = 3) -> list:
     return twins
 
 
+def retitle(title: str, quantities: list, values: dict) -> str:
+    """A step title with the new numbers, for the few titles that mention a
+    number from the problem, such as "Find x(x - 6)"."""
+    def swap(match):
+        number = float(match[0].replace(",", ""))
+        same = [q for q in quantities if q["value"] == number]
+        return show(values[same[0]["name"]], same[0]["kind"]) if len(same) == 1 else match[0]
+    return re.sub(rf"(?<![\w.^])(?:{_NUMBER})(?![\d.]*\d)", swap, title)
+
+
+def _powers(text: str) -> str:
+    """x^2 as x²"""
+    return re.sub(r"\^(\d+)", lambda m: m[1].translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")), text)
+
+
 def fill(template: str, quantities: list, values: dict) -> list:
     """The problem as pieces of text, with the numbers marked."""
     kinds, pieces, last = {q["name"]: q["kind"] for q in quantities}, [], 0
     for m in re.finditer(r"\{(\w+)\}", template):
         if m.start() > last:
-            pieces.append({"text": template[last:m.start()], "number": False})
+            pieces.append({"text": _powers(template[last:m.start()]), "number": False})
         pieces.append({"text": show(values[m[1]], kinds[m[1]]), "number": True})
         last = m.end()
     if last < len(template):
-        pieces.append({"text": template[last:], "number": False})
+        pieces.append({"text": _powers(template[last:]), "number": False})
     return pieces

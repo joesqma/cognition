@@ -7,6 +7,7 @@ let scene = 0;                  // goes up with every screen, so old timers know
 let examples = [];
 const main = document.getElementById("main");
 const STAGES = ["Paste", "Promise", "Prove", "Results"];
+const TITLE = document.title;
 
 /* Animations are on until someone turns them off with the switch at the bottom
    of the page. Only that choice is remembered. */
@@ -58,7 +59,9 @@ const say = (text) => { document.getElementById("live").textContent = text; };
 /* Change screens. Parts that share a name in styles.css (the problem card, the
    ring, the steps) move to their new place; everything else fades.
    move: forward, back, step (next question) or still (redraw in place).
-   after: runs once the new screen is on the page. */
+   after: runs once the new screen is on the page.
+   stage: 0 to 3 during a check, -1 when a check stops, null for the welcome
+   page or "about". */
 function show(stage, children, { move = "forward", after } = {}) {
   scene += 1;
   const update = () => {
@@ -69,10 +72,21 @@ function show(stage, children, { move = "forward", after } = {}) {
     page.dataset.move = move;
     page.toggleAttribute("data-morph", Boolean(hadSheet && main.querySelector(".sheet")));
     page.toggleAttribute("data-intro", stage === null);
+    page.toggleAttribute("data-about", stage === "about");
+    document.title = stage === "about" ? "About Cognition" : TITLE;
+    const nav = document.getElementById("nav");
+    nav.hidden = stage >= 1;                // a stray click can't lose a student's answers
+    nav.querySelector(".go").hidden = stage === 0;     // already on that screen
+    nav.querySelectorAll("a:not(.go)").forEach((a) => {
+      if (a.dataset.place === (stage === null ? "intro" : stage)) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
     const stages = document.getElementById("stages");
-    stages.hidden = stage === null;
+    stages.hidden = !STAGES[stage];
     stages.replaceChildren(...STAGES.map((name, i) =>
-      el("li", { class: i === stage ? "now" : i < stage ? "past" : "", "aria-current": i === stage && "step" }, name)));
+      el("li", { class: i === stage ? "now" : i < stage ? "past" : "", "aria-current": i === stage && "step" },
+        el("i", { "aria-hidden": "true" }, i < stage ? icon(TICK) : String(i + 1)),
+        el("span", {}, name, i < stage && el("span", { class: "sr" }, " (done)")))));
     if (move === "forward" || move === "back") window.scrollTo(0, 0);
     const heading = main.querySelector("h1, h2");
     if (heading && move !== "still") { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -92,6 +106,8 @@ function whenSeen(node, callback) {
   }, { threshold: .3 });
   watch.observe(node);
 }
+
+const riseIn = () => main.querySelectorAll(".rise").forEach((n) => whenSeen(n, () => n.classList.add("seen")));
 
 async function post(path, body) {
   const abort = new AbortController();
@@ -126,8 +142,9 @@ const problemText = (pieces, highlight, from) => el("p", { class: "question" }, 
 
 /* ------------------------------------------------------------ 0. welcome */
 
+// Steps and numbers from a real run of the first example. The score is made up.
 const SAMPLE = [
-  ["Find the discount", true], ["Find the sale price", true], ["Find the tax", false], ["Find the final price", true],
+  ["Find how many times the culture must multiply its starting size", true], ["Find how many doublings give that growth factor", false], ["Find the time in hours for those doublings", true],
 ].map(([title, right], i) => ({ i, title, right, promised: true, flagged: false }));
 
 const sketch = (...parts) => svg("svg", { viewBox: "0 0 120 72", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
@@ -142,30 +159,25 @@ const logo = () => el("h1", { class: "logo" },
 
 function introScreen(move) {
   state = {};
-  const start = (kind = "go") => button(kind, "Start", () => visit("check"));
+  const start = () => button("go", "Analyze a chat", () => visit("check"));
   const demo = el("section", { class: "card pad demo", "aria-label": "Example result" },
     el("div", { class: "demo-top" }, el("span", { class: "tag" }, "Example"),
-      el("p", { class: "soft" }, "A $120 jacket is 30% off, then 5% tax is added. What is the final price?")),
+      el("p", { class: "soft" }, "A culture starts with 320 bacteria and doubles every 3 hours. How long until there are 16,640 bacteria?")),
     el("div", { class: "demo-body" }, ring(SAMPLE, true), tracks(SAMPLE, { flags: false, wait: true })),
-    el("p", { class: "demo-end" }, "Promised 4, proved 3. The tax step is the one to practice."));
+    el("p", { class: "demo-end" }, "This person thought they could do all 3 steps. They got 2 right, so doublings are what to practice."));
   const how = [
     [sketch(["M14 12h52a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H28l-9 8v-8h-5a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5z"], ["M20 21h38M20 28h24", "faint"], ["M84 32h20a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5h-2v7l-8-7H62a5 5 0 0 1-5-5v-6"]),
-      "Paste", "Drop in a finished chat about one math problem. Cognition finds the steps."],
+      "Paste", "Copy in a chat where a chatbot helped you with a math problem."],
     [sketch(["M22 10h76a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z"], ["M22 42h76a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V46a4 4 0 0 1 4-4z"], ["M30 20h34M30 52h26", "faint"], ["M82 20l4 4 7-8M82 52l4 4 7-8"]),
-      "Promise", "Choose the steps you could do alone, with no chat and no notes."],
+      "Promise", "Pick the steps you think you can do on your own."],
     [sketch(["M60 8a28 28 0 0 1 24.2 14"], ["M86.8 28.500a28 28 0 0 1-14.900 32.900"], ["M66 63.300a28 28 0 0 1-32.800-19.700"], ["M32 35.500a28 28 0 0 1 21-26.600", "faint"], ["M49 36l8 8 14-16"]),
-      "Prove", "Solve the same problem with new numbers, one step at a time."],
-  ];
-  const facts = [
-    ["Contact details are hidden first", "Emails, links, phone numbers and handles are hidden before anything is sent. You see the exact text and can edit it."],
-    ["Nothing is saved here", "Your chat goes through our web host to Anthropic, whose SI reads it. Cognition keeps no copy."],
-    ["The math is checked by code", "The SI only reads the chat. It can still misread one, so you can mark any step that looks wrong."],
+      "Prove", "Solve the problem again with new numbers."],
   ];
   show(null, [
     el("section", { class: "hero" },
       logo(),
       delay(el("p", { class: "tagline in" }, "Know it, or just followed it?"), .12),
-      delay(el("p", { class: "in" }, "Paste a finished math homework chat and find out which steps you can do on your own."), .2),
+      delay(el("p", { class: "in" }, "Did ChatGPT or another chatbot help you solve a math problem? Paste the chat and find out which steps you can do yourself."), .2),
       delay(el("div", { class: "row in" }, start(), button("quiet", "See an example", () => {
         if (examples[0]) draft = examples[0].chat;
         visit("check");
@@ -174,15 +186,12 @@ function introScreen(move) {
     el("section", { class: "part" }, el("h2", {}, "How it works"),
       el("ol", { class: "how" }, how.map(([drawing, title, text]) =>
         el("li", { class: "rise" }, drawing, el("h3", {}, title), el("p", { class: "soft" }, text))))),
-    el("section", { class: "part" }, el("h2", {}, "What happens to your chat"),
-      el("dl", { class: "facts" }, facts.map(([title, text]) =>
-        el("div", { class: "rise" }, el("dt", {}, icon(TICK), title), el("dd", { class: "soft" }, text))))),
-    el("section", { class: "part closing rise" }, el("h2", {}, "Try it on last night's homework"), start()),
+    el("section", { class: "part closing rise" }, el("h2", {}, "Try it with your own chat"), start()),
   ], {
     move,
     after() {
       const mine = scene;
-      main.querySelectorAll(".rise").forEach((n) => whenSeen(n, () => n.classList.add("seen")));
+      riseIn();
       whenSeen(demo.querySelector(".ring"), async () => {
         if (!calm.matches) await pause(500);
         play(demo, SAMPLE, calm.matches ? 0 : 520, () => mine === scene);
@@ -191,13 +200,58 @@ function introScreen(move) {
   });
 }
 
+/* -------------------------------------------------------------- 0. about */
+
+const MISSION = "It's easy to read a chatbot's answer and think you could do it yourself. Cognition helps you find out.";
+
+const FLOW = [
+  ["You", "Paste a chat where an SI helped you solve a math problem."],
+  ["SI", "Finds each step in the chat."],
+  ["Code", "Redoes the math. If the answers don't match, it stops there."],
+  ["You", "Pick the steps you think you can do alone."],
+  ["You", "Solve the problem again with new numbers."],
+];
+
+const ETHICS = [
+  ["Privacy", "Emails and phone numbers are hidden, and you see the text before it's sent. We don't save your chat."],
+  ["Where it goes", "Through Vercel to Anthropic, whose SI reads it. Anthropic usually deletes it within 30 days and doesn't train on it by default. ",
+    el("a", { href: "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data", rel: "noreferrer", target: "_blank" }, "Anthropic's policy")],
+  ["Mistakes", "The SI can misread a chat. You can mark any step that looks wrong."],
+  ["Safety", "If a chat suggests someone is in danger, we show help lines instead of a quiz. This check can miss things."],
+  ["Limits", "It works on math problems with one number as the answer. You must be 13 or older."],
+];
+
+const STACK = [
+  ["Claude Haiku 5.5", "Reads the chat"],
+  ["Python and Flask", "Run the server and do the math"],
+  ["Pydantic", "Checks the format of the SI's reply"],
+  ["HTML, CSS and JavaScript", "Make the page"],
+  ["Vercel", "Hosts the site"],
+];
+
+function aboutScreen(move) {
+  state = {};
+  const part = (title, ...body) => el("section", { class: "part" }, el("h2", {}, title), ...body);
+  const facts = (list) => el("dl", { class: "facts" }, list.map(([title, ...text]) =>
+    el("div", { class: "rise" }, el("dt", {}, title), el("dd", { class: "soft" }, text))));
+  show("about", [
+    el("div", { class: "about-top in" }, el("h1", {}, "About Cognition"),
+      el("p", { class: "soft" }, "Made for the Presidential SI Challenge ", el("span", { class: "years" }, "2026 - 2027"))),
+    part("Mission Statement", el("p", { class: "mission rise" }, MISSION)),
+    part("How it works", el("ol", { class: "flow" }, FLOW.map(([who, text]) =>
+      el("li", { class: "rise" }, el("span", { class: `by ${who.toLowerCase()}` }, who), el("p", {}, text))))),
+    part("Ethics and Transparency", facts(ETHICS)),
+    part("Technology Stack", facts(STACK)),
+  ], { move, after: riseIn });
+}
+
 /* --------------------------------------------------------------- 1. paste */
 
 function pasteScreen(text = draft, move) {
   state = {};
   draft = text;
   const box = el("textarea", {
-    id: "chat", spellcheck: "false", maxlength: 30000, "aria-label": "Your homework chat",
+    id: "chat", spellcheck: "false", maxlength: 30000, "aria-label": "Your chat",
     placeholder: "Paste the whole chat here, from your question to the final answer.",
   });
   box.value = text;
@@ -207,7 +261,7 @@ function pasteScreen(text = draft, move) {
 
   show(0, [
     el("div", { class: "head in" },
-      el("h2", {}, "Paste your homework chat"),
+      el("h2", {}, "Paste your chat"),
       el("p", {}, "One math problem, from your question to the final answer.")),
     el("section", { class: "card paste sheet" }, box,
       el("div", { class: "row between" },
@@ -314,6 +368,7 @@ function flagButton(i, onchange) {
 function startRound() {
   state.before = state.round ? state.twins[state.round - 1].text : state.original;
   state.twin = state.twins[state.round];
+  state.steps = state.steps.map((s, i) => ({ ...s, title: state.twin.titles[i] }));   // a few mention a number
   state.results = [];
   proveScreen();
 }
@@ -538,7 +593,7 @@ function whoCard(steps) {
 const REASONS = {
   not_math: ["This doesn't look like a math problem we can check", "Cognition works on problems with one number as the answer. It can't check essays, reading questions, or answers that are an expression or a graph."],
   no_clear_answer: ["We couldn't find one final answer", "Paste one problem at a time, with the chat's final number. If the question has a figure or table, describe it in words."],
-  answer: ["This chat's answer looks wrong", "We could have misread it, so check with your teacher or notes before you trust either number. We won't quiz you until they match."],
+  answer: ["This chat's answer looks wrong", "We could have misread it, so work it out another way before you trust either number. We won't quiz you until they match."],
   numbers: ["We may have misread the numbers", "Some numbers we found weren't in your chat, so we stopped. Try pasting the whole chat again."],
   steps: ["This problem doesn't split into steps well", "Cognition needs 2 to 8 steps. Try a problem with a little more, or a little less, to it."],
   formula: ["We couldn't follow the math", "We weren't sure enough about the steps to test you on them. Try another problem."],
@@ -582,17 +637,26 @@ function supportScreen() {
 
 /* ------------------------------------------------------------------ start */
 
-/* Two addresses: / is the welcome page and /#check is the app. */
-const route = (move) => (location.hash === "#check" ? pasteScreen(draft, move) : introScreen(move));
+/* Three addresses: / is the welcome page, /#about explains it, /#check is the app. */
+const route = (move) => (location.hash === "#check" ? pasteScreen(draft, move)
+  : location.hash === "#about" ? aboutScreen(move) : introScreen(move));
 
 function visit(place) {
-  history.pushState(null, "", place === "check" ? "#check" : location.pathname);
-  route(place === "check" ? "forward" : "back");
+  const to = place === "intro" ? "" : `#${place}`;
+  if (location.hash === to && place !== "check") {   // already here
+    return window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" });
+  }
+  history.pushState(null, "", to || location.pathname);
+  route(to ? "forward" : "back");
 }
 
 history.scrollRestoration = "manual";
-window.addEventListener("popstate", () => route(location.hash === "#check" ? "forward" : "back"));
-document.getElementById("home").addEventListener("click", () => {
-  if (location.hash) visit("intro"); else window.scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" });
+window.addEventListener("popstate", () => route(location.hash ? "forward" : "back"));
+document.getElementById("home").addEventListener("click", () => visit("intro"));
+document.getElementById("nav").addEventListener("click", (e) => {
+  const link = e.target.closest("a");
+  if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // let it open a new tab
+  e.preventDefault();
+  visit(link.dataset.place);
 });
 fetch("/examples.json").then((r) => r.json()).then((list) => { examples = list; }).catch(() => {}).finally(() => route("still"));

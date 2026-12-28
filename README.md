@@ -2,7 +2,7 @@
 
 AI Chatbot logs analysis for math understanding
 
-Know it, or just followed it? Paste a finished math homework chat, say which steps you could do alone, then prove it on the same problem with new numbers.
+Know it, or just followed it? Did a chatbot help you solve a math problem? Paste the chat, say which steps you could do alone, then prove it on the same problem with new numbers.
 
 - **Claude Haiku 5.5** reads the chat: it finds the problem, the steps, and who did each one.
 - **Python** does every calculation. If the steps don't reproduce the chat's answer, there is no quiz.
@@ -23,10 +23,10 @@ echo 'ANTHROPIC_API_KEY=' > .env  # then paste your key after the =; the example
 |---|---|
 | `public/` | The page. `mask.js` hides emails, phone numbers, links and handles before anything is sent |
 | `app.py` | Two routes: `/api/split` reads a chat, `/api/check` grades one step |
-| `splitter.py` | The prompt, the only call to Claude, and a phrase check for students who may need help |
+| `splitter.py` | The prompt, the only call to Claude, and a phrase check for people who may need help |
 | `models.py` | The exact shape Claude must answer in |
 | `checker.py` | Safe formula reader, checks on Claude's reading, twin problems and grading |
-| `examples.json`, `twins.json` | Example chats read in advance, and hand-checked new numbers for them |
+| `examples.json` | Six example chats, written for the demo, each with Claude's real reading of it. `eval/save_examples.py` makes this file, and nothing in the readings is edited by hand |
 
 `/api/check` works the answer out again from what the page sends, so the server has nothing to remember.
 
