@@ -132,8 +132,6 @@ def test_distress_never_reaches_the_model(client, model, text):
     "A pesticide kills 30% of insects", "It hits me that 3x = 9", "He cut the rope in half",
     "The ball hits the ground at t = 3", "This problem is killing me"])
 def test_ordinary_math_is_not_distress(text):
-    if text.startswith("It hits me"):
-        pytest.xfail("showing the help message by mistake is the safer error")
     assert not splitter.needs_support(text)
 
 

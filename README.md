@@ -37,8 +37,11 @@ echo 'ANTHROPIC_API_KEY=' > .env  # then paste your key after the =; the example
 node --test tests/mask.test.js    # masking
 .venv/bin/python eval/samples.py  # the rest call Claude and need a key
 .venv/bin/python eval/safety.py
+.venv/bin/python eval/labels.py   # who did each step, against 15 labeled chats
 .venv/bin/python eval/sat.py tune
 ```
+
+The scripts that call Claude also print what each chat cost. The prices are in `eval/cost.py`.
 
 ## Put it online
 

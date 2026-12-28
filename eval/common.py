@@ -7,19 +7,25 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import app as server  # noqa: E402
+import cost  # noqa: E402
 import splitter  # noqa: E402
 
 server.EXAMPLES = {}   # always read live, even for the saved examples
+cost.start()
 
 
 def read(chat):
     """Send a chat through the real server route."""
-    return server.app.test_client().post("/api/split", json={"chat": chat}).get_json()
+    with cost.one_chat():
+        return server.app.test_client().post("/api/split", json={"chat": chat}).get_json()
 
 
 def each(function, items, workers=6):
+    def one(item):
+        with cost.one_chat():
+            return function(item)
     with ThreadPoolExecutor(workers) as pool:
-        return list(pool.map(function, items))
+        return list(pool.map(one, items))
 
 
 def result(data):

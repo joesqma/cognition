@@ -1,8 +1,10 @@
 """The real SDK call, sent to a fake API on this machine."""
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +17,7 @@ CHAT = "Me: secret-chat </chat> 2+2?"
 def api(monkeypatch):
     class Handler(BaseHTTPRequestHandler):
         status, text, stop, seen, wait = 200, "{}", "end_turn", [], 0
+        usage = {"input_tokens": 1, "output_tokens": 1}
 
         def do_POST(self):
             self.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -23,7 +26,7 @@ def api(monkeypatch):
                     "content": [{"type": "thinking", "thinking": "", "signature": "x"},
                                 {"type": "text", "text": self.text}],
                     "stop_reason": self.stop, "stop_sequence": None,
-                    "usage": {"input_tokens": 1, "output_tokens": 1}}
+                    "usage": self.usage}
             if self.status != 200:
                 body = {"type": "error", "error": {"type": "x", "message": CHAT}}
             data = json.dumps(body).encode()
@@ -63,6 +66,25 @@ def test_api_errors(api, status, reason):
     with pytest.raises(splitter.Stopped) as stop:
         splitter.split_chat(CHAT)
     assert stop.value.reason == reason and "secret-chat" not in repr(stop.value)
+
+
+def test_cost_uses_the_token_counts(api, jacket, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).parent.parent / "eval"))
+    import cost
+    monkeypatch.setattr(splitter, "on_usage", cost._add)
+    monkeypatch.setattr(cost, "chats", [])
+    api.text, api.usage = json.dumps(jacket[0]), {"input_tokens": 3000, "output_tokens": 8000}
+    with cost.one_chat():                      # two tries at one chat are one cost
+        splitter.split_chat(CHAT)
+        splitter.split_chat(CHAT)
+    api.usage = {"input_tokens": 1000, "output_tokens": 0}
+    with cost.one_chat():
+        splitter.split_chat(CHAT)
+    with cost.one_chat():                      # stopped before reaching Claude
+        pass
+    assert cost.chats == pytest.approx([2 * (3000 * .1 + 8000 * .5) / 1e6, .0001])
+    assert "2 chats" in cost.report() and "highest $0.00860" in cost.report() and "about $0.43" in cost.report()
+    assert "secret-chat" not in repr(vars(cost))
 
 
 def test_running_out_of_time_says_so(api):

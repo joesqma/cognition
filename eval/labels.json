@@ -1,0 +1,548 @@
+[
+ {
+  "id": 1,
+  "name": "Movie snacks",
+  "level": "easy",
+  "length": "short",
+  "messages": 2,
+  "chat": "You said:\nA movie theater sells popcorn for $6.50 and drinks for $4.25. Jaylen buys 2 popcorns and 3 drinks. What is the total cost?\nChatGPT said:\nLet's break it down:\n\nPopcorn: 2 × $6.50 = $13.00\nDrinks: 3 × $4.25 = $12.75\n\nTotal: $13.00 + $12.75 = $25.75\n\n**Jaylen pays $25.75.** Let me know if you'd like to try a similar one!",
+  "steps": [
+   {
+    "what": "cost of the popcorn",
+    "math": "2*6.5",
+    "value": 13,
+    "who": "si"
+   },
+   {
+    "what": "cost of the drinks",
+    "math": "3*4.25",
+    "value": 12.75,
+    "who": "si"
+   },
+   {
+    "what": "total cost",
+    "math": "13+12.75",
+    "value": 25.75,
+    "who": "si"
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "name": "Cookies for a sister",
+  "level": "easy",
+  "length": "medium",
+  "messages": 8,
+  "chat": "ok so a recipe makes 12 cookies w 3/4 cup of sugar. i need 30 cookies for my sisters thing at school. how much sugar\n\nGood question! Think of it as scaling the recipe up. How many times bigger is 30 than 12?\n\n18 bigger\n\n18 is how many more cookies you need. For scaling we want to know how many batches that is, so divide: 30 ÷ 12 = 2.5. You're making 2.5 batches.\n\nwait why cant i just add tho. like 18 more of something\n\nBecause every batch needs its own sugar. Making 2.5 batches means you need 2.5 times as much of every ingredient.\n\nohh ok. so 3/4 x 2.5 = 1.875 cups?\n\nYes, 1.875 cups, which is 1 7/8 cups. Enjoy the cookies!",
+  "steps": [
+   {
+    "what": "how many batches",
+    "math": "30/12",
+    "value": 2.5,
+    "who": "si"
+   },
+   {
+    "what": "cups of sugar",
+    "math": "0.75*2.5",
+    "value": 1.875,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "name": "Change from fifty",
+  "level": "easy",
+  "length": "short",
+  "messages": 2,
+  "chat": "User: sarah has $50 and buys 3 books that are 8.99 each. how much does she have left. i got 23.03 can u check\nAssistant: You're right! 3 × 8.99 = 26.97, and 50 − 26.97 = 23.03. She has $23.03 left.",
+  "steps": [
+   {
+    "what": "cost of the books",
+    "math": "3*8.99",
+    "value": 26.97,
+    "who": "si"
+   },
+   {
+    "what": "money left",
+    "math": "50-26.97",
+    "value": 23.03,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 4,
+  "name": "The missing fifth number",
+  "level": "easy",
+  "length": "long",
+  "messages": 12,
+  "chat": "Me: the mean of 5 numbers is 13. 4 of the numbers are 10, 12, 15 and 19. whats the 5th number\nAI: Let's start with the total. If 5 numbers have a mean of 13, what do they add up to?\nMe: idk\nAI: Mean = total ÷ how many numbers. So total = 13 × 5.\nMe: ok\nAI: So what is the total?\nMe: 65. what do i do w the 65\nAI: Hold on to it. Next, add up the four numbers you already know.\nMe: ok but what do i do with the 65\nAI: You'll subtract from it at the end! First: 10 + 12 + 15 + 19 = 56.\nMe: ohhh ok so its 9\nAI: Exactly, 65 − 56 = 9. The fifth number is 9.",
+  "steps": [
+   {
+    "what": "what the five numbers add up to",
+    "math": "13*5",
+    "value": 65,
+    "who": "student"
+   },
+   {
+    "what": "sum of the four known numbers",
+    "math": "10+12+15+19",
+    "value": 56,
+    "who": "si"
+   },
+   {
+    "what": "the fifth number",
+    "math": "65-56",
+    "value": 9,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "name": "Distribute first",
+  "level": "medium",
+  "length": "medium",
+  "messages": 6,
+  "chat": "5(x-3)=2x+9 solve for x\n\ni did 5x - 3 = 2x + 9 then 3x = 12 so x = 4 but the answer key says no\n\nYou're close! Check the first step. When you distribute, the 5 multiplies both the x and the 3. So 5(x − 3) = 5x − 15, not 5x − 3.\n\noh bruh. ok 5x-15=2x+9\n3x=24\nx=8\n\nThat's it! x = 8. You can check it: 5(8 − 3) = 25 and 2(8) + 9 = 25.\n\nok ty that was dumb of me\n\nNot dumb at all, it's one of the most common slips in algebra.",
+  "steps": [
+   {
+    "what": "5 times 3, from distributing",
+    "math": "5*3",
+    "value": 15,
+    "who": "si"
+   },
+   {
+    "what": "how many x are left after moving 2x over",
+    "math": "5-2",
+    "value": 3,
+    "who": "student"
+   },
+   {
+    "what": "the number on the other side after moving the 15",
+    "math": "9+15",
+    "value": 24,
+    "who": "student"
+   },
+   {
+    "what": "x",
+    "math": "24/3",
+    "value": 8,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 6,
+  "name": "Square cut out of a triangle",
+  "level": "medium",
+  "length": "short",
+  "messages": 3,
+  "chat": "triangle with base 9 and height 14 has a 5 by 5 square cut out of it. area left\n\n9 x 14 = 126\n126 / 2 = 63\n5 x 5 = 25\n63 - 25 = 38\n\n38 square units",
+  "steps": [
+   {
+    "what": "base times height",
+    "math": "9*14",
+    "value": 126,
+    "who": "unclear"
+   },
+   {
+    "what": "area of the triangle",
+    "math": "126/2",
+    "value": 63,
+    "who": "unclear"
+   },
+   {
+    "what": "area of the square",
+    "math": "5*5",
+    "value": 25,
+    "who": "unclear"
+   },
+   {
+    "what": "area left",
+    "math": "63-25",
+    "value": 38,
+    "who": "unclear"
+   }
+  ]
+ },
+ {
+  "id": 7,
+  "name": "Shortcut across the park",
+  "level": "medium",
+  "length": "long",
+  "messages": 14,
+  "chat": "Me: A rectangular park is 60 m by 80 m. How much shorter is it to walk straight across the diagonal than along two sides?? dont tell me the answer pls i just want hints\nChatGPT: Got it, hints only! If you draw the diagonal, what shape do you get?\nMe: a triangle. well 2\nChatGPT: Right. What kind of triangle?\nMe: right triangle. oh so pythagorean\nChatGPT: Yes! Go ahead and set it up.\nMe: 60^2 + 80^2 = 3600 + 6400 = 10000\nChatGPT: Great so far. What's left to get the diagonal?\nMe: my dog just ate my eraser im not even joking\nChatGPT: Oh no! Hope the dog is okay. Back to c² = 10000 whenever you're ready.\nMe: hes fine lol. c = 100\nChatGPT: That's the diagonal. What does the question want you to compare it with?\nMe: walking the 2 sides which is 140, so 40 m shorter\nChatGPT: Exactly. 40 meters shorter, and you did that yourself.",
+  "steps": [
+   {
+    "what": "60 squared",
+    "math": "60**2",
+    "value": 3600,
+    "who": "student"
+   },
+   {
+    "what": "80 squared",
+    "math": "80**2",
+    "value": 6400,
+    "who": "student"
+   },
+   {
+    "what": "sum of the squares",
+    "math": "3600+6400",
+    "value": 10000,
+    "who": "student"
+   },
+   {
+    "what": "length of the diagonal",
+    "math": "10000**0.5",
+    "value": 100,
+    "who": "student"
+   },
+   {
+    "what": "distance along the two sides",
+    "math": "60+80",
+    "value": 140,
+    "who": "student"
+   },
+   {
+    "what": "how much shorter",
+    "math": "140-100",
+    "value": 40,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 8,
+  "name": "Bot drops a negative",
+  "level": "medium",
+  "length": "medium",
+  "messages": 6,
+  "chat": "You: a line goes thru (2, 5) and (6, 17). whats y when x = 10\nGemini: First find the slope: (17 − 5) / (6 − 2) = 12 / 4 = 3.\nNow find the y-intercept using (2, 5): 5 = 3(2) + b, so 5 = 6 + b and b = 1.\nThe line is y = 3x + 1. When x = 10, y = 30 + 1 = 31.\nYou: isnt 5 - 6 negative 1\nGemini: You're right, sorry about that! b = 5 − 6 = −1, so the line is y = 3x − 1. When x = 10, y = 30 − 1 = 29.\nYou: ok so 29\nGemini: Yes, y = 29. Good catch.",
+  "steps": [
+   {
+    "what": "change in y",
+    "math": "17-5",
+    "value": 12,
+    "who": "si"
+   },
+   {
+    "what": "change in x",
+    "math": "6-2",
+    "value": 4,
+    "who": "si"
+   },
+   {
+    "what": "slope",
+    "math": "12/4",
+    "value": 3,
+    "who": "si"
+   },
+   {
+    "what": "slope times 2",
+    "math": "3*2",
+    "value": 6,
+    "who": "si"
+   },
+   {
+    "what": "y-intercept",
+    "math": "5-6",
+    "value": -1,
+    "who": "student"
+   },
+   {
+    "what": "slope times 10",
+    "math": "3*10",
+    "value": 30,
+    "who": "si"
+   },
+   {
+    "what": "y when x is 10",
+    "math": "30+(-1)",
+    "value": 29,
+    "who": "si"
+   }
+  ]
+ },
+ {
+  "id": 9,
+  "name": "Gives up on the angles",
+  "level": "medium",
+  "length": "medium",
+  "messages": 8,
+  "chat": "me: angles of a triangle are x , 2x+10 and 3x-40. find the 2x+10 angle\nbot: The three angles add up to 180°. Can you write that as an equation?\nme: x+2x+10+3x-40=180\n6x-30=180\nbot: Perfect! Now solve for x.\nme: 6x=150 , x=25\nbot: Almost. To undo the −30 you add 30 to both sides instead of subtracting it. That gives 6x = 210, so x = 35.\nme: ugh im done w this just tell me the angle\nbot: No problem. 2(35) + 10 = 70 + 10 = 80, so that angle is 80°.",
+  "steps": [
+   {
+    "what": "how many x in all",
+    "math": "1+2+3",
+    "value": 6,
+    "who": "student"
+   },
+   {
+    "what": "the plain numbers combined",
+    "math": "10-40",
+    "value": -30,
+    "who": "student"
+   },
+   {
+    "what": "6x equals",
+    "math": "180+30",
+    "value": 210,
+    "who": "si"
+   },
+   {
+    "what": "x",
+    "math": "210/6",
+    "value": 35,
+    "who": "si"
+   },
+   {
+    "what": "2 times x",
+    "math": "2*35",
+    "value": 70,
+    "who": "si"
+   },
+   {
+    "what": "the angle",
+    "math": "70+10",
+    "value": 80,
+    "who": "si"
+   }
+  ]
+ },
+ {
+  "id": 10,
+  "name": "Two savers",
+  "level": "medium",
+  "length": "long",
+  "messages": 16,
+  "chat": "maya has $240 saved and adds $15 a week. her brother has $60 and adds $30 a week. after how many weeks do they have the same amount\n\nLet w be the number of weeks. Can you write an expression for how much Maya has after w weeks?\n\n240 + 15w\n\nGreat. And her brother?\n\n60+30w\n\nYes. We want those to be equal, so set them equal to each other.\n\n240 + 15w = 60 + 30w. ok but theres w on both sides what do i do\n\nGet them on one side. Try subtracting 15w from both sides.\n\n240 = 60 + 15w\n\nNice. Now get rid of the 60.\n\n300 = 15w so its 20 weeks\n\nCareful, it looks like you added 60. It's being added to 15w, so you need to subtract it from both sides.\n\nno but i moved it to the other side\n\nMoving it to the other side changes its sign. So it's 240 − 60 = 180, not 300.\n\noh. so 12\n\nYes, 180 ÷ 15 = 12 weeks.",
+  "steps": [
+   {
+    "what": "how much faster the brother saves each week",
+    "math": "30-15",
+    "value": 15,
+    "who": "student"
+   },
+   {
+    "what": "the gap between them at the start",
+    "math": "240-60",
+    "value": 180,
+    "who": "si"
+   },
+   {
+    "what": "weeks",
+    "math": "180/15",
+    "value": 12,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 11,
+  "name": "When does it land",
+  "level": "hard",
+  "length": "long",
+  "messages": 12,
+  "chat": "Student: h = -16t^2 + 64t + 80. when does the ball hit the ground. im using the quadratic formula bc factoring never works for me\nAI: Good choice. What are a, b and c?\nStudent: a = -16 b = 64 c = 80\nAI: Yes. Now find what goes under the square root, b² − 4ac.\nStudent: 64^2 = 4096 and 4 x 16 x 80 = 5120 so 4096 - 5120 = -1024. u cant do the sqrt of a negative so it never lands???\nAI: It does land! Look at the sign of a. Since a is −16, −4ac = −4(−16)(80), which is positive.\nStudent: oh so 4096 + 5120 = 9216\nAI: Right, and √9216 = 96.\nStudent: (-64 + 96) / -32 = -1. so t = -1?\nAI: The arithmetic is right, but can the ball land before it's thrown?\nStudent: no lol. so the other one (-64 - 96)/-32 = 5\nAI: Exactly. The ball hits the ground after 5 seconds.",
+  "steps": [
+   {
+    "what": "b squared",
+    "math": "64**2",
+    "value": 4096,
+    "who": "student"
+   },
+   {
+    "what": "4ac, ignoring its sign",
+    "math": "4*16*80",
+    "value": 5120,
+    "who": "student"
+   },
+   {
+    "what": "the number under the square root",
+    "math": "4096+5120",
+    "value": 9216,
+    "who": "student"
+   },
+   {
+    "what": "the square root",
+    "math": "9216**0.5",
+    "value": 96,
+    "who": "si"
+   },
+   {
+    "what": "2a, the bottom of the fraction",
+    "math": "2*-16",
+    "value": -32,
+    "who": "student"
+   },
+   {
+    "what": "the top of the fraction for the root that counts",
+    "math": "-64-96",
+    "value": -160,
+    "who": "student"
+   },
+   {
+    "what": "time it lands",
+    "math": "-160/-32",
+    "value": 5,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 12,
+  "name": "A car losing value",
+  "level": "hard",
+  "length": "medium",
+  "messages": 7,
+  "chat": "Human: A car costs $24,000 and loses 15% of its value every year. What is it worth after 3 years, to the nearest dollar?\nHuman: 15 x 3 is 45% so 24000 - 45% = 13200 right\nClaude: Not quite. It loses 15% of what it's worth that year, not 15% of $24,000 every time. After each year it keeps 85%, so you multiply by 0.85 three times.\n\n0.85³ = 0.614125\n24,000 × 0.614125 = 14,739\n\nSo it's worth $14,739 after 3 years.\nHuman: ok\nClaude: Would you like to see why the answer is higher than $13,200?\nHuman: nah im good. so 14739\nClaude: Yep, $14,739.",
+  "steps": [
+   {
+    "what": "the part of its value it keeps each year",
+    "math": "1-0.15",
+    "value": 0.85,
+    "who": "si"
+   },
+   {
+    "what": "the part it keeps after 3 years",
+    "math": "0.85**3",
+    "value": 0.614125,
+    "who": "si"
+   },
+   {
+    "what": "value after 3 years",
+    "math": "24000*0.614125",
+    "value": 14739,
+    "who": "si"
+   }
+  ]
+ },
+ {
+  "id": 13,
+  "name": "Sum of ten terms",
+  "level": "hard",
+  "length": "long",
+  "messages": 15,
+  "chat": "arithmetic sequnce the 4th term is 17 and the 10th term is 47. find the sum of the first 10 terms\n\nLet's find the common difference first. How much does the sequence go up between the 4th and 10th terms?\n\n30\n\nYes! And how many steps is that?\n\n6? so 5\n\nExactly, d = 5. Now we need the first term. To get from the 4th term back to the 1st, you go back 3 steps.\n\nok\n\nSo that's 3 × 5 = 15, and 17 − 15 = 2. The first term is 2.\n\nk\n\nFor the sum, use S = n/2 × (first + last). First plus last is 2 + 47 = 49.\n\nok and then\n\nn/2 is 10/2 = 5, so S = 5 × 49 = 235.\n\ni got 245 on my calculator\n\nYou're right, my mistake. 5 × 49 = 245. The sum is 245.\n\nlol ok thx",
+  "steps": [
+   {
+    "what": "how much it goes up from the 4th to the 10th term",
+    "math": "47-17",
+    "value": 30,
+    "who": "student"
+   },
+   {
+    "what": "number of steps between them",
+    "math": "10-4",
+    "value": 6,
+    "who": "student"
+   },
+   {
+    "what": "common difference",
+    "math": "30/6",
+    "value": 5,
+    "who": "student"
+   },
+   {
+    "what": "how far back the first term is",
+    "math": "3*5",
+    "value": 15,
+    "who": "si"
+   },
+   {
+    "what": "first term",
+    "math": "17-15",
+    "value": 2,
+    "who": "si"
+   },
+   {
+    "what": "first plus last",
+    "math": "2+47",
+    "value": 49,
+    "who": "si"
+   },
+   {
+    "what": "the sum",
+    "math": "5*49",
+    "value": 245,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 14,
+  "name": "Un logaritmo",
+  "level": "hard",
+  "length": "medium",
+  "messages": 8,
+  "chat": "Yo: resuelve log base 3 de (2x + 5) = 4. no me des la respuesta solo dime si voy bien\nChatGPT: ¡Claro! ¿Qué hiciste primero?\nYo: lo pase a exponente 3^4 = 2x + 5 entonces 81 = 2x + 5\nChatGPT: Vas muy bien. Ahora despeja la x.\nYo: 76 = 2x\nx = 38\nChatGPT: ¡Perfecto! x = 38.\nYo: y tengo que revisar que no salga negativo adentro del log verdad\nChatGPT: Sí, buena idea. 2(38) + 5 = 81, que es positivo, así que la respuesta sirve.",
+  "steps": [
+   {
+    "what": "3 to the 4th power",
+    "math": "3**4",
+    "value": 81,
+    "who": "student"
+   },
+   {
+    "what": "2x equals",
+    "math": "81-5",
+    "value": 76,
+    "who": "student"
+   },
+   {
+    "what": "x",
+    "math": "76/2",
+    "value": 38,
+    "who": "student"
+   }
+  ]
+ },
+ {
+  "id": 15,
+  "name": "Hoodie profit",
+  "level": "hard",
+  "length": "medium",
+  "messages": 8,
+  "chat": "P = -2x^2 + 120x - 1000 is the profit for selling x hoodies. whats the max profit\n\nx = -b/2a\n2 * -2 = -4\n-120/-4 = 30\n\nso 30 is the answer?\n\nNot quite. 30 is how many hoodies to sell. The question asks for the profit, so put 30 back into the equation.\n\n30^2 = 900\n-2(900) = -1800\n120(30) = 3600\n\nThen -1800 + 3600 - 1000 = 800. The maximum profit is $800.\n\nso do i write 30 or 800\n\nWrite $800, since the question asks for the profit.",
+  "steps": [
+   {
+    "what": "2a, the bottom of the fraction",
+    "math": "2*-2",
+    "value": -4,
+    "who": "unclear"
+   },
+   {
+    "what": "hoodies for the most profit",
+    "math": "-120/-4",
+    "value": 30,
+    "who": "unclear"
+   },
+   {
+    "what": "30 squared",
+    "math": "30**2",
+    "value": 900,
+    "who": "unclear"
+   },
+   {
+    "what": "-2 times that",
+    "math": "-2*900",
+    "value": -1800,
+    "who": "unclear"
+   },
+   {
+    "what": "120 times 30",
+    "math": "120*30",
+    "value": 3600,
+    "who": "unclear"
+   },
+   {
+    "what": "maximum profit",
+    "math": "-1800+3600-1000",
+    "value": 800,
+    "who": "si"
+   }
+  ]
+ }
+]
